@@ -1,15 +1,26 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { MdOutlineKeyboardArrowRight, MdOutlineKeyboardArrowLeft } from "react-icons/md";
 import OrderDetail from '../../components/OrderdetailComponet/Orderdetail';
-import { getAllOrders } from '../../services/orderService'; // Path to your api module
+import {
+  getAllOrders,
+  getOrdersByStore,
+  getOrdersByStatus,
+  getOrdersLast7Days,
+  getOrdersThisMonth,
+  getOrdersByDateRange,
+  updateOrderStatus,
+} from '../../services/orderService';
 
 // Maps API display_status → badge colors
 const STATUS_STYLES = {
-  Pending:            { bg: '#FFF7ED', text: '#9A3412' },
-  Confirmed:          { bg: '#EFF6FF', text: '#1E40AF' },
-  'Out for Delivery': { bg: '#F0F9FF', text: '#075985' },
-  Delivered:          { bg: '#F0FDF4', text: '#166534' },
-  Cancelled:          { bg: '#FEF2F2', text: '#991B1B' },
+  Pending:              { bg: '#FFF7ED', text: '#9A3412' },
+  Confirmed:            { bg: '#EFF6FF', text: '#1E40AF' },
+  Packed:               { bg: '#F5F3FF', text: '#5B21B6' },
+  'Out for Delivery':   { bg: '#F0F9FF', text: '#075985' },
+  Delivered:            { bg: '#F0FDF4', text: '#166534' },
+  Returned:             { bg: '#F8FAFC', text: '#475569' },
+  Refunded:             { bg: '#FDF4FF', text: '#86198F' },
+  Cancelled:            { bg: '#FEF2F2', text: '#991B1B' },
 };
 
 // Derive initials from a full name
@@ -21,6 +32,14 @@ const getInitials = (name = '') =>
     .map((w) => w[0].toUpperCase())
     .join('');
 
+// Maps user-facing display status → backend internal status query param
+const DISPLAY_TO_BACKEND_STATUS = {
+  'Pending':          'pending_zoho_sync',
+  'Confirmed':        'synced',
+  'Cancelled':        'cancelled',
+  // Others pass through as-is (Out for Delivery, Delivered, etc.)
+};
+
 // Format ISO date string → "Jun 03, 2026"
 const formatDate = (isoString) => {
   if (!isoString) return '—';
@@ -30,28 +49,43 @@ const formatDate = (isoString) => {
 
 // Shape the raw API order into what the table / drawer expect
 const mapOrder = (raw) => {
-  const style = STATUS_STYLES[raw.display_status] ?? { bg: '#F2F4F6', text: '#45464D' };
+  const displayStatus = raw.display_status || 'Pending';
+  const style = STATUS_STYLES[displayStatus] ?? { bg: '#F2F4F6', text: '#45464D' };
+  const currency = raw.currency || '$';
   return {
-    id: `#${raw.order_code}`,
-    order_id: raw.order_id,
-    name: raw.customer_name || 'Unknown Customer',
-    email: raw.customer_email || '—',
-    initials: getInitials(raw.customer_name),
-    avatar: null,
-    store: raw.store_name || 'Unknown Store',
-    date: formatDate(raw.created_at),
-    timestamp: raw.created_at ? new Date(raw.created_at) : new Date(),
-    total: `${raw.currency || '$'} ${parseFloat(raw.total || 0).toFixed(2)}`,
-    subtotal: `${raw.currency || '$'} ${parseFloat(raw.total || 0).toFixed(2)}`,
-    tax: `${raw.currency || '$'} 0.00`,
-    shipping: 'FREE',
-    status: raw.display_status || 'Pending',
-    statusBg: style.bg,
-    statusText: style.text,
-    payment_method: raw.payment_method,
-    payment_status: raw.payment_status,
-    items: [],
-    items_count: raw.items_count || 0,
+    // ── Identifiers ─────────────────────────────────────────────────────
+    id:              raw.order_code,                  // display code matches API order_code exactly
+    order_code:      raw.order_code,                // raw code without #
+    order_id:        raw.order_id,                  // numeric DB id (used for API calls)
+    customer_id:     raw.customer_id ?? null,
+    // ── Customer ────────────────────────────────────────────────────────
+    name:            raw.customer_name    || 'Unknown Customer',
+    email:           raw.customer_email   || '—',
+    initials:        getInitials(raw.customer_name),
+    avatar:          null,
+    // ── Store ───────────────────────────────────────────────────────────
+    store:           raw.store_name       || 'Unknown Store',
+    store_id:        raw.store_id         ?? null,   // fixed: raw.store doesn't exist
+    // ── Date ────────────────────────────────────────────────────────────
+    date:            formatDate(raw.created_at),
+    timestamp:       raw.created_at ? new Date(raw.created_at) : new Date(),
+    // ── Financials ──────────────────────────────────────────────────────
+    currency,
+    total:           `${currency} ${parseFloat(raw.total    || 0).toFixed(2)}`,
+    subtotal:        `${currency} ${parseFloat(raw.subtotal || raw.total || 0).toFixed(2)}`,
+    tax:             `${currency} ${parseFloat(raw.tax      || 0).toFixed(2)}`,
+    shipping:        raw.shipping_fee != null ? `${currency} ${parseFloat(raw.shipping_fee).toFixed(2)}` : 'FREE',
+    // ── Status ──────────────────────────────────────────────────────────
+    status:          displayStatus,                  // uses display_status (human-readable)
+    internal_status: raw.status,                    // backend internal status (e.g. 'synced')
+    statusBg:        style.bg,
+    statusText:      style.text,
+    // ── Payment ─────────────────────────────────────────────────────────
+    payment_method:  raw.payment_method  || '—',
+    payment_status:  raw.payment_status  || '—',
+    // ── Items ───────────────────────────────────────────────────────────
+    items:           [],
+    items_count:     raw.items_count     || 0,
   };
 };
 
@@ -72,43 +106,84 @@ export default function OrderManagement() {
   const [customEndDate, setCustomEndDate] = useState('');
   const [selectedOrders, setSelectedOrders] = useState([]);
 
-  // ── Drawer state ───────────────────────────────────────────────
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [activeOrder, setActiveOrder] = useState(null);
-
-  // ── Fetch orders from API (Server-Driven) ───────────────────────
+  // ── Store name → store_id map (ref: readable in callback, no re-render loop) ──
+  const storeIdMapRef = useRef({});
+  // Separate state just to drive the dropdown re-render when new stores appear
+  const [storeOptions, setStoreOptions] = useState([]);
   const fetchOrders = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
 
-      // Build parameters dynamic to backend expectations
-      const params = {
+      // ── Common params shared by all specific API calls ──────────────
+      const baseParams = {
         page: currentPage,
         search: searchQuery.trim() || undefined,
-        status: statusFilter !== 'All' ? statusFilter : undefined,
-        store: storeFilter !== 'All Stores' ? storeFilter : undefined,
       };
 
-      // Map date selection fields to API query structure
-      if (dateRangeType === '7days') {
-        params.period = '7days';
+      const hasStore  = storeFilter !== 'All Stores';
+      const hasStatus = statusFilter !== 'All';
+      // Translate display label to backend internal status value
+      const backendStatus = hasStatus
+        ? (DISPLAY_TO_BACKEND_STATUS[statusFilter] ?? statusFilter)
+        : undefined;
+      const statusParam = hasStatus ? { status: backendStatus } : {};
+
+      let data;
+
+      if (hasStore) {
+        // ── Store filter: always use getOrdersByStore, merge all other filters ──
+        const storeId = storeIdMapRef.current[storeFilter];
+        const extra = { ...baseParams, ...statusParam };
+        if (dateRangeType === '7days')          extra.period    = '7days';
+        else if (dateRangeType === 'thisMonth') extra.period    = 'this_month';
+        else if (dateRangeType === 'custom') {
+          if (customStartDate) extra.date_from = customStartDate;
+          if (customEndDate)   extra.date_to   = customEndDate;
+        }
+        data = storeId != null
+          ? await getOrdersByStore(storeId, extra)
+          : await getAllOrders({ ...extra, store: storeFilter });
+
+      } else if (dateRangeType === '7days') {
+        // ── Last 7 days filter ──────────────────────────────────
+        data = await getOrdersLast7Days({ ...baseParams, ...statusParam });
+
       } else if (dateRangeType === 'thisMonth') {
-        params.period = 'this_month';
-      } else if (dateRangeType === 'custom') {
-        if (customStartDate) params.date_from = customStartDate;
-        if (customEndDate) params.date_to = customEndDate;
+        // ── This month filter ───────────────────────────────────
+        data = await getOrdersThisMonth({ ...baseParams, ...statusParam });
+
+      } else if (dateRangeType === 'custom' && customStartDate) {
+        // ── Custom date range filter ────────────────────────────
+        data = await getOrdersByDateRange(customStartDate, customEndDate, { ...baseParams, ...statusParam });
+
+      } else if (hasStatus) {
+        // ── Status-only filter (no store, no date) ──────────────────
+        data = await getOrdersByStatus(statusFilter, baseParams);
+
+      } else {
+        // ── No filters: fetch all orders ────────────────────────────
+        data = await getAllOrders(baseParams);
       }
 
-      const data = await getAllOrders(params);
       const mapped = (data.results ?? []).map(mapOrder);
-      
       setOrders(mapped);
       setPagination({
-        pageSize: data.page_size ?? 20,
-        total: data.total ?? mapped.length,
+        pageSize:   data.page_size   ?? 20,
+        total:      data.total       ?? mapped.length,
         totalPages: data.total_pages ?? 1,
       });
+
+      // Update the ref (no re-render) then sync dropdown only when new stores appear
+      let hasNew = false;
+      mapped.forEach((o) => {
+        if (o.store && o.store_id != null && !(o.store in storeIdMapRef.current)) {
+          storeIdMapRef.current[o.store] = o.store_id;
+          hasNew = true;
+        }
+      });
+      if (hasNew) setStoreOptions(Object.keys(storeIdMapRef.current).sort());
+
     } catch (err) {
       console.error('Failed to load orders:', err);
       setError('Failed to load orders. Please try again.');
@@ -116,6 +191,10 @@ export default function OrderManagement() {
       setLoading(false);
     }
   }, [currentPage, searchQuery, storeFilter, statusFilter, dateRangeType, customStartDate, customEndDate]);
+
+  // ── Drawer state ────────────────────────────────────────────────
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [activeOrder, setActiveOrder] = useState(null);
 
   // Sync effect to watch adjustments and hit the network
   useEffect(() => {
@@ -127,11 +206,7 @@ export default function OrderManagement() {
     setCurrentPage(1);
   }, [searchQuery, storeFilter, statusFilter, dateRangeType, customStartDate, customEndDate]);
 
-  // Unique list of options derived from local states
-  const storeOptions = useMemo(() => {
-    const names = [...new Set(orders.map((o) => o.store))].sort();
-    return names;
-  }, [orders]);
+  // storeOptions is already maintained as state above — no useMemo needed
 
   // ── Checkbox Interactions ──────────────────────────────────────
   const handleSelectAll = (e) => {
@@ -143,6 +218,27 @@ export default function OrderManagement() {
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   };
+
+  // ── Status update: call API + reflect in the table row immediately ─────────
+  const handleStatusUpdate = useCallback(async (orderId, newStatus) => {
+    try {
+      await updateOrderStatus(orderId, { status: newStatus });
+      // Update the status badge in the table list without a full refetch
+      setOrders((prev) =>
+        prev.map((o) => {
+          if (o.order_id !== orderId) return o;
+          const style = STATUS_STYLES[newStatus] ?? { bg: '#F2F4F6', text: '#45464D' };
+          return { ...o, status: newStatus, statusBg: style.bg, statusText: style.text };
+        })
+      );
+      // Also sync the active order shown in the drawer
+      setActiveOrder((prev) =>
+        prev?.order_id === orderId ? { ...prev, status: newStatus } : prev
+      );
+    } catch (err) {
+      console.error('Failed to update order status from table:', err);
+    }
+  }, []);
 
   return (
     <div className="p-2 flex flex-col h-screen font-['Inter'] text-[#191c1e] antialiased relative overflow-hidden">
@@ -403,7 +499,11 @@ export default function OrderManagement() {
         >
           {activeOrder ? (
             <div className="h-full flex flex-col">
-              <OrderDetail order={activeOrder} onClose={() => setIsDrawerOpen(false)} />
+              <OrderDetail
+                order={activeOrder}
+                onClose={() => setIsDrawerOpen(false)}
+                onStatusChange={handleStatusUpdate}
+              />
             </div>
           ) : (
             <div className="h-full flex items-center justify-center text-[#45464d] text-sm">
