@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { useNavigation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { login, verifyOtp } from "../../services/authService";
+
 function Login() {
-   const navigation = useNavigation();
+  const navigate = useNavigate();
+
   const [step, setStep] = useState(1);
+  const [loading, setLoading] = useState(false);
 
   const [formData, setFormData] = useState({
     email: "",
     password: "",
     otp: ["", "", "", "", "", ""],
   });
-
-
 
   const handleOtpChange = (value, index) => {
     if (!/^\d?$/.test(value)) return;
@@ -24,48 +26,78 @@ function Login() {
     });
 
     if (value && index < 5) {
-      document.getElementById(`otp-${index + 1}`).focus();
+      document.getElementById(`otp-${index + 1}`)?.focus();
     }
   };
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
 
-    // Validate email/password here
-    // Call API
+    try {
+      setLoading(true);
 
-    setStep(2);
+      const response = await login({
+        email: formData.email,
+        password: formData.password,
+      });
+
+      console.log("Login Response:", response);
+
+      setStep(2);
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        error?.response?.data?.message ||
+          "Login failed"
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleVerifyOtp = (e) => {
+  const handleVerifyOtp = async (e) => {
     e.preventDefault();
 
-    const otp = formData.otp.join("");
+    try {
+      setLoading(true);
 
-    console.log("OTP:", otp);
+      const otp = formData.otp.join("");
 
-    // Verify OTP API
+      const response = await verifyOtp({
+        email: formData.email,
+        otp,
+      });
 
-    alert("Login Successful");
+      console.log("OTP Response:", response);
 
-    navigation("/");
+      localStorage.setItem(
+        "accessToken",
+        response.tokens.access
+      );
 
-  
+      localStorage.setItem(
+        "refreshToken",
+        response.tokens.refresh
+      );
+
+   navigate("/", { replace: true });
+    } catch (error) {
+      console.error(error);
+
+      alert(
+        error?.response?.data?.message ||
+          "OTP verification failed"
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-slate-100 flex items-center justify-center p-6 w-full">
       <div className="w-full max-w-md">
         <div className="bg-white rounded-3xl shadow-xl border border-slate-200 p-8">
-          
-          {/* Logo */}
-          {/* <div className="flex justify-center mb-6">
-            <div className="w-16 h-16 bg-blue-900 rounded-2xl flex items-center justify-center">
-              <span className="material-symbols-outlined text-white text-3xl">
-            
-              </span>
-            </div>
-          </div> */}
 
           {step === 1 ? (
             <>
@@ -80,7 +112,6 @@ function Login() {
               </div>
 
               <form onSubmit={handleLogin}>
-                {/* Email */}
                 <div className="mb-5">
                   <label className="block text-sm font-medium mb-2">
                     Email Address
@@ -101,7 +132,6 @@ function Login() {
                   />
                 </div>
 
-                {/* Password */}
                 <div className="mb-6">
                   <label className="block text-sm font-medium mb-2">
                     Password
@@ -124,9 +154,12 @@ function Login() {
 
                 <button
                   type="submit"
-                  className="w-full h-12 rounded-xl bg-blue-900 text-white font-semibold hover:bg-blue-800 transition"
+                  disabled={loading}
+                  className="w-full h-12 rounded-xl bg-blue-900 text-white font-semibold hover:bg-blue-800 transition disabled:opacity-50"
                 >
-                  Continue
+                  {loading
+                    ? "Please wait..."
+                    : "Continue"}
                 </button>
               </form>
             </>
@@ -156,7 +189,10 @@ function Login() {
                       maxLength={1}
                       value={digit}
                       onChange={(e) =>
-                        handleOtpChange(e.target.value, index)
+                        handleOtpChange(
+                          e.target.value,
+                          index
+                        )
                       }
                       className="w-12 h-12 border border-slate-300 rounded-xl text-center text-xl font-bold focus:ring-4 focus:ring-blue-100 focus:border-blue-600 outline-none"
                     />
@@ -165,9 +201,12 @@ function Login() {
 
                 <button
                   type="submit"
-                  className="w-full h-12 rounded-xl bg-blue-900 text-white font-semibold hover:bg-blue-800 transition"
+                  disabled={loading}
+                  className="w-full h-12 rounded-xl bg-blue-900 text-white font-semibold hover:bg-blue-800 transition disabled:opacity-50"
                 >
-                  Verify & Login
+                  {loading
+                    ? "Verifying..."
+                    : "Verify & Login"}
                 </button>
 
                 <button

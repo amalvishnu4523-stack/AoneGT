@@ -1,119 +1,160 @@
-import React from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import React, { useEffect, useState } from "react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+} from "recharts";
 
-// Helper function to generate exactly 30 days of daily data
-const generate30DaysData = () => {
-  const visualPattern = [
-    22, 28, 24, 38, 30, 42, 32, // Wk 1
-    52, 40, 48, 56, 60, 64, 45, // Wk 2
-    30, 38, 42, 48, 54, 52, 40, // Wk 3
-    46, 50, 55, 52, 44, 38, 32, 28, 25 // Wk 4 & remaining days
-  ];
-
-  return Array.from({ length: 30 }, (_, index) => {
-    const dayNumber = index + 1;
-    const orders = visualPattern[index] || Math.floor(Math.random() * 40) + 20;
-
-    let colorType = 'light-grey';
-    if (dayNumber === 4 || dayNumber === 13 || dayNumber === 23) {
-      colorType = 'teal'; 
-    } else if (dayNumber === 12) {
-      colorType = 'teal'; 
-    } else if (dayNumber === 14 || dayNumber === 24) {
-      colorType = 'dark-slate'; 
-    } else if (dayNumber >= 6 && dayNumber <= 10) {
-      colorType = 'medium-grey'; 
-    }
-
-    let weekLabel = '';
-    if (dayNumber === 1) weekLabel = 'WK 01';
-    if (dayNumber === 8) weekLabel = 'WK 02';
-    if (dayNumber === 15) weekLabel = 'WK 03';
-    if (dayNumber === 22) weekLabel = 'WK 04';
-
-    return {
-      id: `day-${dayNumber}`,
-      dayName: `Day ${dayNumber}`,
-      orders,
-      weekLabel,
-      colorType,
-    };
-  });
-};
-
-const data = generate30DaysData();
+import {getDashboardCharts } from "../../services/dashboardChartService";
 
 const COLORS = {
-  'teal': '#006D5B',         
-  'dark-slate': '#374151',   
-  'medium-grey': '#9CA3AF',  
-  'light-grey': '#D1D5DB',   
+  teal: "#006D5B",
+  "dark-slate": "#374151",
+  "medium-grey": "#9CA3AF",
+  "light-grey": "#D1D5DB",
 };
 
-const SalesPerformanceChart = () => {
+function SalesPerformanceChart() {
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchChartData = async () => {
+    try {
+      const response = await getDashboardCharts("30days");
+
+      const chartData = response.sales_trend.map((item, index) => {
+        const dayNumber = index + 1;
+
+        let colorType = "light-grey";
+
+        // Highlight days with orders
+        if (item.orders > 0) {
+          colorType = "teal";
+        }
+
+        let weekLabel = "";
+
+        if (dayNumber === 1) weekLabel = "WK 01";
+        if (dayNumber === 8) weekLabel = "WK 02";
+        if (dayNumber === 15) weekLabel = "WK 03";
+        if (dayNumber === 22) weekLabel = "WK 04";
+
+        return {
+          id: `day-${dayNumber}`,
+          dayName: item.date,
+          orders: item.orders,
+          revenue: item.revenue,
+          weekLabel,
+          colorType,
+        };
+      });
+
+      setData(chartData);
+    } catch (error) {
+      console.error("Error fetching chart data:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchChartData();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="bg-white rounded-lg p-6">
+        Loading chart...
+      </div>
+    );
+  }
+
   return (
-    <div style={{
-      width: '100%',
-      backgroundColor: '#ffffff',
-      padding: '24px',
-      borderRadius: '8px',
-      fontFamily: 'sans-serif'
-    }}>
-      {/* Header Row */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: '24px'
-      }}>
-        <h2 style={{ fontSize: '18px', fontWeight: '600', color: '#111827', margin: 0 }}>
+    <div
+      style={{
+        width: "100%",
+        backgroundColor: "#ffffff",
+        padding: "24px",
+        borderRadius: "8px",
+        fontFamily: "sans-serif",
+      }}
+    >
+      {/* Header */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: "24px",
+        }}
+      >
+        <h2
+          style={{
+            fontSize: "18px",
+            fontWeight: "600",
+            color: "#111827",
+            margin: 0,
+          }}
+        >
           Sales Performance
         </h2>
-        <button style={{
-          padding: '6px 12px',
-          fontSize: '12px',
-          border: '1px solid #E5E7EB',
-          borderRadius: '6px',
-          backgroundColor: '#ffffff',
-          color: '#374151',
-          cursor: 'pointer'
-        }}>
+
+        <button
+          style={{
+            padding: "6px 12px",
+            fontSize: "12px",
+            border: "1px solid #E5E7EB",
+            borderRadius: "6px",
+            backgroundColor: "#ffffff",
+          }}
+        >
           Last 30 Days
         </button>
       </div>
 
-      {/* Recharts Container - Reduced from 250px to 212px (~1cm shorter) */}
-      <div style={{ width: '100%', height: 212 }}>
+      <div style={{ width: "100%", height: 212 }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} barCategoryGap="25%" margin={{ top: 10, right: 10, left: 10, bottom: 5 }}>
-            
-            <XAxis 
-              dataKey="id" 
+          <BarChart
+            data={data}
+            barCategoryGap="25%"
+            margin={{ top: 10, right: 10, left: 10, bottom: 5 }}
+          >
+            <XAxis
+              dataKey="id"
               axisLine={false}
               tickLine={false}
-              tick={{ fill: '#9CA3AF', fontSize: 11, fontWeight: 500 }}
-              tickFormatter={(id) => {
-                const item = data.find(d => d.id === id);
-                return item && item.weekLabel ? item.weekLabel : '';
-              }} 
               interval={0}
-            />
-            
-            <YAxis hide={true} /> 
-            
-            <Tooltip 
-              cursor={{ fill: 'transparent' }} 
-              labelFormatter={(id) => {
-                const item = data.find(d => d.id === id);
-                return item ? item.dayName : '';
+              tick={{ fill: "#9CA3AF", fontSize: 11 }}
+              tickFormatter={(id) => {
+                const item = data.find((d) => d.id === id);
+                return item?.weekLabel || "";
               }}
-              formatter={(value) => [`${value} Orders`, 'Volume']}
-              contentStyle={{ borderRadius: '6px', fontSize: '12px' }}
             />
-            
+
+            <YAxis hide />
+
+            <Tooltip
+              cursor={{ fill: "transparent" }}
+              labelFormatter={(id) => {
+                const item = data.find((d) => d.id === id);
+                return item?.dayName || "";
+              }}
+              formatter={(value, name, props) => [
+                `${value} Orders`,
+                `Revenue ₹${props.payload.revenue}`,
+              ]}
+            />
+
             <Bar dataKey="orders" radius={[2, 2, 0, 0]}>
               {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={COLORS[entry.colorType] || COLORS['light-grey']} />
+                <Cell
+                  key={index}
+                  fill={COLORS[entry.colorType]}
+                />
               ))}
             </Bar>
           </BarChart>
@@ -121,6 +162,6 @@ const SalesPerformanceChart = () => {
       </div>
     </div>
   );
-};
+}
 
 export default SalesPerformanceChart;

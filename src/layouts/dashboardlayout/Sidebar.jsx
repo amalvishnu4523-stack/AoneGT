@@ -1,38 +1,11 @@
 import React from "react";
-import {
-  LayoutDashboard,
-  ShoppingCart,
-  Users,
-  Settings,
-  FileText,
-} from "lucide-react";
+import { NavLink } from "react-router-dom";
+import { sidebarConfig } from "../../config/sidebarConfig";
 
 function Sidebar() {
-  const menuItems = [
-    {
-      name: "Dashboard",
-      icon: <LayoutDashboard size={20} />,
-    },
-    {
-      name: "Orders",
-      icon: <ShoppingCart size={20} />,
-    },
-    {
-      name: "Customers",
-      icon: <Users size={20} />,
-    },
-    {
-      name: "Reports",
-      icon: <FileText size={20} />,
-    },
-    {
-      name: "Settings",
-      icon: <Settings size={20} />,
-    },
-  ];
-
   return (
     <aside className="w-64 bg-slate-900 text-white h-screen fixed left-0 top-0">
+      {/* Logo */}
       <div className="p-6 border-b border-slate-700">
         <h1 className="text-2xl font-bold">AoneGT</h1>
         <p className="text-sm text-slate-400">
@@ -40,16 +13,28 @@ function Sidebar() {
         </p>
       </div>
 
-      <nav className="mt-6">
-        {menuItems.map((item) => (
-          <button
-            key={item.name}
-            className="w-full flex items-center gap-3 px-6 py-3 hover:bg-slate-800 transition"
-          >
-            {item.icon}
-            <span>{item.name}</span>
-          </button>
-        ))}
+      {/* Navigation */}
+      <nav className="mt-6 px-3">
+        {sidebarConfig.map((item) => {
+          const Icon = item.icon;
+
+          return (
+            <NavLink
+              key={item.name}
+              to={item.path}
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-4 py-3 rounded-lg mb-2 transition-all ${
+                  isActive
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                }`
+              }
+            >
+              <Icon size={20} />
+              <span>{item.name}</span>
+            </NavLink>
+          );
+        })}
       </nav>
     </aside>
   );

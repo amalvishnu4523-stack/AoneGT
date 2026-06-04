@@ -1,52 +1,104 @@
-import React from "react";
-import { Bell, Search, ChevronDown, Settings, LogOut } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Bell, Sun, Moon, LogOut } from "lucide-react";
+import { logout } from "../../services/authService";
 
 function Header() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [pageTitle, setPageTitle] = useState("Dashboard");
+  const [isDarkMode, setIsDarkMode] = useState(false);
+
+  useEffect(() => {
+    const path = location.pathname;
+
+    if (path === "/" || path === "/dashboard") {
+      setPageTitle("Home Dashboard");
+    } else {
+      const cleanPath = path.substring(1).replace(/-/g, " ");
+      const formattedTitle =
+        cleanPath.charAt(0).toUpperCase() +
+        cleanPath.slice(1).toLowerCase();
+
+      setPageTitle(formattedTitle || "Dashboard");
+    }
+  }, [location.pathname]);
+
+  const toggleDarkMode = () => {
+    setIsDarkMode((prev) => !prev);
+
+    if (!isDarkMode) {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error("Logout API Error:", error);
+    } finally {
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("refreshToken");
+
+      navigate("/login", { replace: true });
+    }
+  };
+
   return (
-     <header className="sticky top-0 z-50 bg-white border-b border-slate-200">
+    <header className="sticky top-0 z-50 bg-white border-b border-slate-200 dark:bg-slate-900 dark:border-slate-800 transition-colors duration-200">
       <div className="flex items-center justify-between px-8 py-3">
-        {/* Left Section */}
-        <div className="relative w-96">
-          <Search 
-            size={18} 
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" 
-          />
-          <input
-            type="text"
-            placeholder="Search..."
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-slate-300 transition-all text-sm"
-          />
+        {/* Page Title */}
+        <div>
+          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
+            {pageTitle}
+          </h1>
         </div>
 
         {/* Right Section */}
         <div className="flex items-center gap-6">
-          {/* Notification */}
-          <button className="relative text-slate-600 hover:text-slate-900 transition">
+          {/* Dark Mode */}
+          <button
+            onClick={toggleDarkMode}
+            className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
+            title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          >
+            {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
+          </button>
+
+          {/* Notifications */}
+          <button className="relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 rounded-lg transition">
             <Bell size={20} />
-            <span className="absolute -top-1 -right-1 w-2 h-2 bg-rose-500 rounded-full" />
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full" />
           </button>
 
           {/* Divider */}
-          <div className="w-px h-8 bg-slate-200" />
+          <div className="w-px h-8 bg-slate-200 dark:bg-slate-700" />
 
-          {/* User Profile */}
-          <div className="flex items-center gap-3 cursor-pointer group">
-            <div className="relative">
-              <img
-                src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=40&h=40&fit=crop&crop=face"
-                alt="Profile"
-                className="w-9 h-9 rounded-full object-cover"
-              />
-              <div className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-white" />
-            </div>
-            
-            <div className="hidden md:block">
-              <h4 className="text-sm font-semibold text-slate-900">Sarah Johnson</h4>
-              <p className="text-xs text-slate-500">Administrator</p>
-            </div>
-            
-            <ChevronDown size={16} className="text-slate-400 group-hover:text-slate-600 transition" />
+          {/* User Info */}
+          <div className="text-right">
+            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Sarah Johnson
+            </h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Administrator
+            </p>
           </div>
+
+          {/* Divider */}
+          <div className="w-px h-8 bg-slate-200 dark:bg-slate-700" />
+
+          {/* Logout */}
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 rounded-lg transition"
+          >
+            <LogOut size={18} />
+            <span>Log Out</span>
+          </button>
         </div>
       </div>
     </header>
