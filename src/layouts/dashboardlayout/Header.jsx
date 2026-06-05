@@ -49,7 +49,7 @@ function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-slate-200 dark:bg-slate-900 dark:border-slate-800 transition-colors duration-200">
+    <header className="sticky top-0 z-50 bg-white border-b border-slate-200 dark:bg-slate-900 dark:border-slate-800 transition-colors duration-200 h-full">
       <div className="flex items-center justify-between px-8 py-3">
         {/* Page Title */}
         <div>

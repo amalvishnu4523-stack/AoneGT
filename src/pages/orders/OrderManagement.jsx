@@ -13,14 +13,14 @@ import {
 
 // Maps API display_status → badge colors
 const STATUS_STYLES = {
-  Pending:              { bg: '#FFF7ED', text: '#9A3412' },
-  Confirmed:            { bg: '#EFF6FF', text: '#1E40AF' },
-  Packed:               { bg: '#F5F3FF', text: '#5B21B6' },
-  'Out for Delivery':   { bg: '#F0F9FF', text: '#075985' },
-  Delivered:            { bg: '#F0FDF4', text: '#166534' },
-  Returned:             { bg: '#F8FAFC', text: '#475569' },
-  Refunded:             { bg: '#FDF4FF', text: '#86198F' },
-  Cancelled:            { bg: '#FEF2F2', text: '#991B1B' },
+  Pending: { bg: '#FFF7ED', text: '#9A3412' },
+  Confirmed: { bg: '#EFF6FF', text: '#1E40AF' },
+  Packed: { bg: '#F5F3FF', text: '#5B21B6' },
+  'Out for Delivery': { bg: '#F0F9FF', text: '#075985' },
+  Delivered: { bg: '#F0FDF4', text: '#166534' },
+  Returned: { bg: '#F8FAFC', text: '#475569' },
+  Refunded: { bg: '#FDF4FF', text: '#86198F' },
+  Cancelled: { bg: '#FEF2F2', text: '#991B1B' },
 };
 
 // Derive initials from a full name
@@ -34,10 +34,14 @@ const getInitials = (name = '') =>
 
 // Maps user-facing display status → backend internal status query param
 const DISPLAY_TO_BACKEND_STATUS = {
-  'Pending':          'pending_zoho_sync',
-  'Confirmed':        'synced',
-  'Cancelled':        'cancelled',
-  // Others pass through as-is (Out for Delivery, Delivered, etc.)
+  'Pending': 'pending_zoho_sync',
+  'Confirmed': 'synced',
+  'Packed': 'packed',
+  'Out for Delivery': 'out_for_delivery',
+  'Delivered': 'delivered',
+  'Returned': 'returned',
+  'Refunded': 'refunded',
+  'Cancelled': 'cancelled',
 };
 
 // Format ISO date string → "Jun 03, 2026"
@@ -54,38 +58,38 @@ const mapOrder = (raw) => {
   const currency = raw.currency || '$';
   return {
     // ── Identifiers ─────────────────────────────────────────────────────
-    id:              raw.order_code,                  // display code matches API order_code exactly
-    order_code:      raw.order_code,                // raw code without #
-    order_id:        raw.order_id,                  // numeric DB id (used for API calls)
-    customer_id:     raw.customer_id ?? null,
+    id: raw.order_code,                  // display code matches API order_code exactly
+    order_code: raw.order_code,                // raw code without #
+    order_id: raw.order_id,                  // numeric DB id (used for API calls)
+    customer_id: raw.customer_id ?? null,
     // ── Customer ────────────────────────────────────────────────────────
-    name:            raw.customer_name    || 'Unknown Customer',
-    email:           raw.customer_email   || '—',
-    initials:        getInitials(raw.customer_name),
-    avatar:          null,
+    name: raw.customer_name || 'Unknown Customer',
+    email: raw.customer_email || '—',
+    initials: getInitials(raw.customer_name),
+    avatar: null,
     // ── Store ───────────────────────────────────────────────────────────
-    store:           raw.store_name       || 'Unknown Store',
-    store_id:        raw.store_id         ?? null,   // fixed: raw.store doesn't exist
+    store: raw.store_name || 'Unknown Store',
+    store_id: raw.store_id ?? null,   // fixed: raw.store doesn't exist
     // ── Date ────────────────────────────────────────────────────────────
-    date:            formatDate(raw.created_at),
-    timestamp:       raw.created_at ? new Date(raw.created_at) : new Date(),
+    date: formatDate(raw.created_at),
+    timestamp: raw.created_at ? new Date(raw.created_at) : new Date(),
     // ── Financials ──────────────────────────────────────────────────────
     currency,
-    total:           `${currency} ${parseFloat(raw.total    || 0).toFixed(2)}`,
-    subtotal:        `${currency} ${parseFloat(raw.subtotal || raw.total || 0).toFixed(2)}`,
-    tax:             `${currency} ${parseFloat(raw.tax      || 0).toFixed(2)}`,
-    shipping:        raw.shipping_fee != null ? `${currency} ${parseFloat(raw.shipping_fee).toFixed(2)}` : 'FREE',
+    total: `${currency} ${parseFloat(raw.total || 0).toFixed(2)}`,
+    subtotal: `${currency} ${parseFloat(raw.subtotal || raw.total || 0).toFixed(2)}`,
+    tax: `${currency} ${parseFloat(raw.tax || 0).toFixed(2)}`,
+    shipping: raw.shipping_fee != null ? `${currency} ${parseFloat(raw.shipping_fee).toFixed(2)}` : 'FREE',
     // ── Status ──────────────────────────────────────────────────────────
-    status:          displayStatus,                  // uses display_status (human-readable)
+    status: displayStatus,                  // uses display_status (human-readable)
     internal_status: raw.status,                    // backend internal status (e.g. 'synced')
-    statusBg:        style.bg,
-    statusText:      style.text,
+    statusBg: style.bg,
+    statusText: style.text,
     // ── Payment ─────────────────────────────────────────────────────────
-    payment_method:  raw.payment_method  || '—',
-    payment_status:  raw.payment_status  || '—',
+    payment_method: raw.payment_method || '—',
+    payment_status: raw.payment_status || '—',
     // ── Items ───────────────────────────────────────────────────────────
-    items:           [],
-    items_count:     raw.items_count     || 0,
+    items: [],
+    items_count: raw.items_count || 0,
   };
 };
 
@@ -121,7 +125,7 @@ export default function OrderManagement() {
         search: searchQuery.trim() || undefined,
       };
 
-      const hasStore  = storeFilter !== 'All Stores';
+      const hasStore = storeFilter !== 'All Stores';
       const hasStatus = statusFilter !== 'All';
       // Translate display label to backend internal status value
       const backendStatus = hasStatus
@@ -135,11 +139,11 @@ export default function OrderManagement() {
         // ── Store filter: always use getOrdersByStore, merge all other filters ──
         const storeId = storeIdMapRef.current[storeFilter];
         const extra = { ...baseParams, ...statusParam };
-        if (dateRangeType === '7days')          extra.period    = '7days';
-        else if (dateRangeType === 'thisMonth') extra.period    = 'this_month';
+        if (dateRangeType === '7days') extra.period = '7days';
+        else if (dateRangeType === 'thisMonth') extra.period = 'this_month';
         else if (dateRangeType === 'custom') {
           if (customStartDate) extra.date_from = customStartDate;
-          if (customEndDate)   extra.date_to   = customEndDate;
+          if (customEndDate) extra.date_to = customEndDate;
         }
         data = storeId != null
           ? await getOrdersByStore(storeId, extra)
@@ -159,7 +163,8 @@ export default function OrderManagement() {
 
       } else if (hasStatus) {
         // ── Status-only filter (no store, no date) ──────────────────
-        data = await getOrdersByStatus(statusFilter, baseParams);
+        // Use backendStatus (translated) not the raw display label
+        data = await getOrdersByStatus(backendStatus, baseParams);
 
       } else {
         // ── No filters: fetch all orders ────────────────────────────
@@ -167,11 +172,19 @@ export default function OrderManagement() {
       }
 
       const mapped = (data.results ?? []).map(mapOrder);
-      setOrders(mapped);
+
+      // Client-side filter by display_status when a status is selected.
+      // Needed because some backend internal statuses (e.g. 'synced') cover
+      // multiple display statuses (e.g. 'Confirmed' AND 'Delivered').
+      const filtered = hasStatus
+        ? mapped.filter((o) => o.status === statusFilter)
+        : mapped;
+
+      setOrders(filtered);
       setPagination({
-        pageSize:   data.page_size   ?? 20,
-        total:      data.total       ?? mapped.length,
-        totalPages: data.total_pages ?? 1,
+        pageSize: data.page_size ?? 20,
+        total: hasStatus ? filtered.length : (data.total ?? mapped.length),
+        totalPages: hasStatus ? Math.max(1, Math.ceil(filtered.length / (data.page_size ?? 20))) : (data.total_pages ?? 1),
       });
 
       // Update the ref (no re-render) then sync dropdown only when new stores appear
@@ -455,7 +468,7 @@ export default function OrderManagement() {
             <span className="font-semibold text-[#191c1e]">{pagination.total}</span> orders
           </p>
           <div className="flex items-center gap-1">
-            <button 
+            <button
               disabled={currentPage === 1}
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
               className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#e6e8ea] disabled:opacity-40 disabled:hover:bg-transparent transition-colors text-[#76777d]"
@@ -466,14 +479,13 @@ export default function OrderManagement() {
               <button
                 key={p}
                 onClick={() => setCurrentPage(p)}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center text-[14px] font-semibold transition-colors ${
-                  p === currentPage ? 'bg-black text-white' : 'hover:bg-[#e6e8ea]'
-                }`}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center text-[14px] font-semibold transition-colors ${p === currentPage ? 'bg-black text-white' : 'hover:bg-[#e6e8ea]'
+                  }`}
               >
                 {p}
               </button>
             ))}
-            <button 
+            <button
               disabled={currentPage === pagination.totalPages}
               onClick={() => setCurrentPage((p) => Math.min(p + 1, pagination.totalPages))}
               className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#e6e8ea] disabled:opacity-40 disabled:hover:bg-transparent transition-colors text-[#76777d]"
@@ -486,15 +498,13 @@ export default function OrderManagement() {
 
       {/* Order Detail Drawer */}
       <div
-        className={`fixed inset-0 z-[60] bg-[#191c1e]/40 backdrop-blur-sm transition-opacity duration-300 ease-in-out ${
-          isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
+        className={`fixed inset-0 z-[60] bg-[#191c1e]/40 backdrop-blur-sm transition-opacity duration-300 ease-in-out ${isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+          }`}
         onClick={() => setIsDrawerOpen(false)}
       >
         <div
-          className={`absolute right-0 top-0 h-full w-full bg-white border-l border-[#c6c6cd] shadow-2xl transform transition-transform duration-300 ease-in-out ${
-            isDrawerOpen ? 'translate-x-0' : 'translate-x-full'
-          }`}
+          className={`absolute right-0 top-0 h-full w-full bg-white border-l border-[#c6c6cd] shadow-2xl transform transition-transform duration-300 ease-in-out ${isDrawerOpen ? 'translate-x-0' : 'translate-x-full'
+            }`}
           onClick={(e) => e.stopPropagation()}
         >
           {activeOrder ? (

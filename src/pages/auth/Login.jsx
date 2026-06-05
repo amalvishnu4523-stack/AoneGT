@@ -7,6 +7,7 @@ function Login() {
 
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const [formData, setFormData] = useState({
     email: "",
@@ -20,6 +21,7 @@ function Login() {
     const newOtp = [...formData.otp];
     newOtp[index] = value;
 
+    setErrorMsg("");
     setFormData({
       ...formData,
       otp: newOtp,
@@ -32,6 +34,7 @@ function Login() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setErrorMsg("");
 
     try {
       setLoading(true);
@@ -46,11 +49,12 @@ function Login() {
       setStep(2);
     } catch (error) {
       console.error(error);
-
-      alert(
-        error?.response?.data?.message ||
-          "Login failed"
-      );
+      const data = error?.response?.data;
+      const detail = data?.detail;
+      const errorMessage = Array.isArray(detail)
+        ? detail[0]
+        : (typeof detail === "string" ? detail : (data?.message || "Login failed"));
+      setErrorMsg(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -58,6 +62,7 @@ function Login() {
 
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
+    setErrorMsg("");
 
     try {
       setLoading(true);
@@ -81,14 +86,15 @@ function Login() {
         response.tokens.refresh
       );
 
-   navigate("/", { replace: true });
+      navigate("/", { replace: true });
     } catch (error) {
       console.error(error);
-
-      alert(
-        error?.response?.data?.message ||
-          "OTP verification failed"
-      );
+      const data = error?.response?.data;
+      const detail = data?.detail;
+      const errorMessage = Array.isArray(detail)
+        ? detail[0]
+        : (typeof detail === "string" ? detail : (data?.message || "OTP verification failed"));
+      setErrorMsg(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -111,6 +117,15 @@ function Login() {
                 </p>
               </div>
 
+              {errorMsg && (
+                <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-2">
+                  <svg className="w-5 h-5 flex-shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
               <form onSubmit={handleLogin}>
                 <div className="mb-5">
                   <label className="block text-sm font-medium mb-2">
@@ -122,12 +137,13 @@ function Login() {
                     required
                     placeholder="admin@aonegt.com"
                     value={formData.email}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setErrorMsg("");
                       setFormData({
                         ...formData,
                         email: e.target.value,
-                      })
-                    }
+                      });
+                    }}
                     className="w-full h-12 px-4 rounded-xl border border-slate-300 focus:ring-4 focus:ring-blue-100 focus:border-blue-600 outline-none"
                   />
                 </div>
@@ -142,12 +158,13 @@ function Login() {
                     required
                     placeholder="••••••••"
                     value={formData.password}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setErrorMsg("");
                       setFormData({
                         ...formData,
                         password: e.target.value,
-                      })
-                    }
+                      });
+                    }}
                     className="w-full h-12 px-4 rounded-xl border border-slate-300 focus:ring-4 focus:ring-blue-100 focus:border-blue-600 outline-none"
                   />
                 </div>
@@ -178,6 +195,15 @@ function Login() {
                   {formData.email}
                 </p>
               </div>
+
+              {errorMsg && (
+                <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-center gap-2">
+                  <svg className="w-5 h-5 flex-shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span>{errorMsg}</span>
+                </div>
+              )}
 
               <form onSubmit={handleVerifyOtp}>
                 <div className="flex justify-center gap-2 mb-6">
@@ -218,7 +244,10 @@ function Login() {
 
                 <button
                   type="button"
-                  onClick={() => setStep(1)}
+                  onClick={() => {
+                    setErrorMsg("");
+                    setStep(1);
+                  }}
                   className="w-full mt-2 text-slate-500"
                 >
                   Back to Login
