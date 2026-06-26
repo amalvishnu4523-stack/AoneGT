@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bell, Sun, Moon, LogOut } from "lucide-react";
+import { Bell, Sun, Moon, LogOut, Search, Menu } from "lucide-react";
 import { logout } from "../../services/authService";
+import { getDisplayName } from "../../utils/getDisplayName";
+import { getUserRole } from "../../utils/getUserRole";
 
-function Header() {
+function Header({ toggleSidebar }) {
   const location = useLocation();
   const navigate = useNavigate();
 
   const [pageTitle, setPageTitle] = useState("Dashboard");
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [displayName, setDisplayName] = useState({ name: "User", role: "Employee" });
 
   useEffect(() => {
     const path = location.pathname;
@@ -23,11 +26,19 @@ function Header() {
 
       setPageTitle(formattedTitle || "Dashboard");
     }
+
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+
+    if (user) {
+      setDisplayName({
+        name: getDisplayName(user),
+        role: getUserRole(user),
+      });
+    }
   }, [location.pathname]);
 
   const toggleDarkMode = () => {
     setIsDarkMode((prev) => !prev);
-
     if (!isDarkMode) {
       document.documentElement.classList.add("dark");
     } else {
@@ -43,63 +54,118 @@ function Header() {
     } finally {
       localStorage.removeItem("accessToken");
       localStorage.removeItem("refreshToken");
-
       navigate("/login", { replace: true });
     }
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-slate-200 dark:bg-slate-900 dark:border-slate-800 transition-colors duration-200 h-full">
-      <div className="flex items-center justify-between px-8 py-3">
-        {/* Page Title */}
-        <div>
-          <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
-            {pageTitle}
-          </h1>
-        </div>
+    <header className="h-full flex items-center px-4 sm:px-6 justify-between" style={{ background: "#ffffff" }}>
 
-        {/* Right Section */}
-        <div className="flex items-center gap-6">
-          {/* Dark Mode */}
+      {/* Left: Page Title */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        {/* Hamburger Menu (Mobile Only) */}
+        {toggleSidebar && (
           <button
-            onClick={toggleDarkMode}
-            className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
-            title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            onClick={toggleSidebar}
+            className="lg:hidden p-1.5 sm:p-2 -ml-1 sm:-ml-2 sm:mr-1 flex-shrink-0 rounded-xl text-[#6b8c6b] hover:bg-[#e8f5e8] transition-colors"
           >
-            {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
+            <Menu size={20} />
           </button>
+        )}
+        <div
+          className="hidden sm:block w-1 h-6 rounded-full flex-shrink-0"
+          style={{ background: "linear-gradient(to bottom, #2db465, #fd883b)" }}
+        />
+        <h1 className="text-base sm:text-lg font-bold tracking-tight truncate" style={{
+          background: "linear-gradient(to right, #2db465, #fd883b)",
+          WebkitBackgroundClip: "text",
+          WebkitTextFillColor: "transparent",
+        }}>
+          {pageTitle}
+        </h1>
+      </div>
 
-          {/* Notifications */}
-          <button className="relative p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 rounded-lg transition">
-            <Bell size={20} />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full" />
-          </button>
+      {/* Right Section */}
+      <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
 
-          {/* Divider */}
-          <div className="w-px h-8 bg-slate-200 dark:bg-slate-700" />
+        {/* Dark Mode Toggle */}
+        <button
+          onClick={toggleDarkMode}
+          className="w-9 h-9 flex items-center justify-center rounded-xl transition-all duration-200"
+          style={{ background: "#f0f4f0", color: "#6b8c6b" }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "#e8f5e8";
+            e.currentTarget.style.color = "#2db465";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = "#f0f4f0";
+            e.currentTarget.style.color = "#6b8c6b";
+          }}
+          title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+        >
+          {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
 
-          {/* User Info */}
-          <div className="text-right">
-            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Sarah Johnson
-            </h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Administrator
+        {/* Notifications */}
+        <button
+          className="relative w-9 h-9 flex items-center justify-center rounded-xl transition-all duration-200"
+          style={{ background: "#f0f4f0", color: "#6b8c6b" }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "#e8f5e8";
+            e.currentTarget.style.color = "#2db465";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = "#f0f4f0";
+            e.currentTarget.style.color = "#6b8c6b";
+          }}
+        >
+          <Bell size={17} />
+          <span
+            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
+            style={{ background: "#fd883b" }}
+          />
+        </button>
+
+        {/* Divider */}
+        <div className="hidden sm:block w-px h-7 mx-1 sm:mx-2" style={{ background: "#e0eae0" }} />
+
+        {/* User Avatar + Info */}
+        <div className="flex items-center gap-3">
+          <div
+            className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 font-bold text-white text-sm shadow-sm"
+            style={{ background: "linear-gradient(135deg, #2db465, #1a9c52)" }}
+          >
+            {displayName.name?.charAt(0)?.toUpperCase() || "U"}
+          </div>
+          <div className="hidden sm:block text-right">
+            <p className="text-sm font-semibold leading-tight" style={{ color: "#1a2e1a" }}>
+              {displayName.name}
+            </p>
+            <p className="text-[11px]" style={{ color: "#8faa8f" }}>
+              {displayName.role}
             </p>
           </div>
-
-          {/* Divider */}
-          <div className="w-px h-8 bg-slate-200 dark:bg-slate-700" />
-
-          {/* Logout */}
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 rounded-lg transition"
-          >
-            <LogOut size={18} />
-            <span>Log Out</span>
-          </button>
         </div>
+
+        {/* Divider */}
+        <div className="hidden sm:block w-px h-7 mx-1 sm:mx-2" style={{ background: "#e0eae0" }} />
+
+        {/* Logout */}
+        <button
+          onClick={handleLogout}
+          className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold transition-all duration-200"
+          style={{ background: "#fff0f0", color: "#e05252", border: "1px solid #fddcdc" }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "#ffe4e4";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = "#fff0f0";
+          }}
+        >
+          <LogOut size={15} />
+          <span className="hidden sm:inline">Log Out</span>
+        </button>
+
       </div>
     </header>
   );

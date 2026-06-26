@@ -1,6 +1,8 @@
-import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
-import { MdOutlineKeyboardArrowRight, MdOutlineKeyboardArrowLeft } from "react-icons/md";
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { MdOutlineKeyboardArrowRight, MdOutlineKeyboardArrowLeft } from 'react-icons/md';
+import { HiOutlineSearch } from 'react-icons/hi';
 import OrderDetail from '../../components/OrderdetailComponet/Orderdetail';
+import useDashboardSocket from '../../services/socketService/useDashboardSocket';
 import {
   getAllOrders,
   getOrdersByStore,
@@ -11,10 +13,9 @@ import {
   updateOrderStatus,
 } from '../../services/orderService';
 
-// Maps API display_status → badge colors
+// ── Status badge config ───────────────────────────────────────────────────────
 const STATUS_STYLES = {
   Pending: { bg: '#FFF7ED', text: '#9A3412' },
-  Confirmed: { bg: '#EFF6FF', text: '#1E40AF' },
   Packed: { bg: '#F5F3FF', text: '#5B21B6' },
   'Out for Delivery': { bg: '#F0F9FF', text: '#075985' },
   Delivered: { bg: '#F0FDF4', text: '#166534' },
@@ -23,173 +24,160 @@ const STATUS_STYLES = {
   Cancelled: { bg: '#FEF2F2', text: '#991B1B' },
 };
 
-// Derive initials from a full name
-const getInitials = (name = '') =>
-  name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
-    .join('');
-
-// Maps user-facing display status → backend internal status query param
-const DISPLAY_TO_BACKEND_STATUS = {
-  'Pending': 'pending_zoho_sync',
-  'Confirmed': 'synced',
-  'Packed': 'packed',
+// Display status → backend status for filter API calls
+const DISPLAY_TO_BACKEND = {
+  Pending: 'pending_zoho_sync',
+  Packed: 'packed',
   'Out for Delivery': 'out_for_delivery',
-  'Delivered': 'delivered',
-  'Returned': 'returned',
-  'Refunded': 'refunded',
-  'Cancelled': 'cancelled',
+  Delivered: 'delivered',
+  Returned: 'returned',
+  Refunded: 'refunded',
+  Cancelled: 'cancelled',
 };
 
-// Format ISO date string → "Jun 03, 2026"
-const formatDate = (isoString) => {
-  if (!isoString) return '—';
-  const d = new Date(isoString);
-  return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const getInitials = (name = '') =>
+  name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+
+const AVATAR_COLORS = [
+  '#3b82f6', // blue
+  '#8b5cf6', // purple
+  '#ef4444', // red
+  '#10b981', // green
+  '#f59e0b', // orange
+  '#ec4899', // pink
+];
+
+const fmtDate = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? '—'
+    : d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
 };
 
-// Shape the raw API order into what the table / drawer expect
+// ── Map raw API order → display shape ─────────────────────────────────────────
 const mapOrder = (raw) => {
   const displayStatus = raw.display_status || 'Pending';
   const style = STATUS_STYLES[displayStatus] ?? { bg: '#F2F4F6', text: '#45464D' };
-  const currency = raw.currency || '$';
+  const currency = raw.currency || 'AED';
   return {
-    // ── Identifiers ─────────────────────────────────────────────────────
-    id: raw.order_code,                  // display code matches API order_code exactly
-    order_code: raw.order_code,                // raw code without #
-    order_id: raw.order_id,                  // numeric DB id (used for API calls)
-    customer_id: raw.customer_id ?? null,
-    // ── Customer ────────────────────────────────────────────────────────
+    id: raw.order_code,
+    order_code: raw.order_code,
+    order_id: raw.order_id,
     name: raw.customer_name || 'Unknown Customer',
     email: raw.customer_email || '—',
     initials: getInitials(raw.customer_name),
-    avatar: null,
-    // ── Store ───────────────────────────────────────────────────────────
-    store: raw.store_name || 'Unknown Store',
-    store_id: raw.store_id ?? null,   // fixed: raw.store doesn't exist
-    // ── Date ────────────────────────────────────────────────────────────
-    date: formatDate(raw.created_at),
-    timestamp: raw.created_at ? new Date(raw.created_at) : new Date(),
-    // ── Financials ──────────────────────────────────────────────────────
+    store: raw.store_name || '—',
+    store_id: raw.store_id ?? null,
+    date: fmtDate(raw.created_at),
     currency,
     total: `${currency} ${parseFloat(raw.total || 0).toFixed(2)}`,
     subtotal: `${currency} ${parseFloat(raw.subtotal || raw.total || 0).toFixed(2)}`,
     tax: `${currency} ${parseFloat(raw.tax || 0).toFixed(2)}`,
     shipping: raw.shipping_fee != null ? `${currency} ${parseFloat(raw.shipping_fee).toFixed(2)}` : 'FREE',
-    // ── Status ──────────────────────────────────────────────────────────
-    status: displayStatus,                  // uses display_status (human-readable)
-    internal_status: raw.status,                    // backend internal status (e.g. 'synced')
+    status: displayStatus,
+    internal_status: raw.status,
     statusBg: style.bg,
     statusText: style.text,
-    // ── Payment ─────────────────────────────────────────────────────────
     payment_method: raw.payment_method || '—',
     payment_status: raw.payment_status || '—',
-    // ── Items ───────────────────────────────────────────────────────────
     items: [],
     items_count: raw.items_count || 0,
   };
 };
 
+// ── Component ─────────────────────────────────────────────────────────────────
 export default function OrderManagement() {
-  // ── API & Pagination state ──────────────────────────────────────
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState({ pageSize: 20, total: 0, totalPages: 1 });
 
-  // ── Filter state ───────────────────────────────────────────────
+  // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [storeFilter, setStoreFilter] = useState('All Stores');
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateRangeType, setDateRangeType] = useState('All Time');
-  const [customStartDate, setCustomStartDate] = useState('');
-  const [customEndDate, setCustomEndDate] = useState('');
-  const [selectedOrders, setSelectedOrders] = useState([]);
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
 
-  // ── Store name → store_id map (ref: readable in callback, no re-render loop) ──
+  // Store name → id map (populated as orders arrive)
   const storeIdMapRef = useRef({});
-  // Separate state just to drive the dropdown re-render when new stores appear
   const [storeOptions, setStoreOptions] = useState([]);
+
+  // Drawer
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [activeOrder, setActiveOrder] = useState(null);
+
+  // ── Fetch ─────────────────────────────────────────────────────────────────
   const fetchOrders = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
 
-      // ── Common params shared by all specific API calls ──────────────
-      const baseParams = {
+      const base = {
         page: currentPage,
         search: searchQuery.trim() || undefined,
       };
 
       const hasStore = storeFilter !== 'All Stores';
       const hasStatus = statusFilter !== 'All';
-      // Translate display label to backend internal status value
-      const backendStatus = hasStatus
-        ? (DISPLAY_TO_BACKEND_STATUS[statusFilter] ?? statusFilter)
-        : undefined;
+      const backendStatus = hasStatus ? (DISPLAY_TO_BACKEND[statusFilter] ?? statusFilter) : undefined;
       const statusParam = hasStatus ? { status: backendStatus } : {};
 
       let data;
 
       if (hasStore) {
-        // ── Store filter: always use getOrdersByStore, merge all other filters ──
         const storeId = storeIdMapRef.current[storeFilter];
-        const extra = { ...baseParams, ...statusParam };
+        const extra = { ...base, ...statusParam };
         if (dateRangeType === '7days') extra.period = '7days';
-        else if (dateRangeType === 'thisMonth') extra.period = 'this_month';
-        else if (dateRangeType === 'custom') {
-          if (customStartDate) extra.date_from = customStartDate;
-          if (customEndDate) extra.date_to = customEndDate;
+        if (dateRangeType === 'thisMonth') extra.period = 'this_month';
+        if (dateRangeType === 'custom') {
+          if (customStart) extra.date_from = customStart;
+          if (customEnd) extra.date_to = customEnd;
         }
         data = storeId != null
           ? await getOrdersByStore(storeId, extra)
           : await getAllOrders({ ...extra, store: storeFilter });
 
       } else if (dateRangeType === '7days') {
-        // ── Last 7 days filter ──────────────────────────────────
-        data = await getOrdersLast7Days({ ...baseParams, ...statusParam });
+        data = await getOrdersLast7Days({ ...base, ...statusParam });
 
       } else if (dateRangeType === 'thisMonth') {
-        // ── This month filter ───────────────────────────────────
-        data = await getOrdersThisMonth({ ...baseParams, ...statusParam });
+        data = await getOrdersThisMonth({ ...base, ...statusParam });
 
-      } else if (dateRangeType === 'custom' && customStartDate) {
-        // ── Custom date range filter ────────────────────────────
-        data = await getOrdersByDateRange(customStartDate, customEndDate, { ...baseParams, ...statusParam });
+      } else if (dateRangeType === 'custom' && customStart) {
+        data = await getOrdersByDateRange(customStart, customEnd, { ...base, ...statusParam });
 
       } else if (hasStatus) {
-        // ── Status-only filter (no store, no date) ──────────────────
-        // Use backendStatus (translated) not the raw display label
-        data = await getOrdersByStatus(backendStatus, baseParams);
+        data = await getOrdersByStatus(backendStatus, base);
 
       } else {
-        // ── No filters: fetch all orders ────────────────────────────
-        data = await getAllOrders(baseParams);
+        data = await getAllOrders(base);
       }
 
       const mapped = (data.results ?? []).map(mapOrder);
 
-      // Client-side filter by display_status when a status is selected.
-      // Needed because some backend internal statuses (e.g. 'synced') cover
-      // multiple display statuses (e.g. 'Confirmed' AND 'Delivered').
+      // Client-side status filter (backend may group display statuses)
       const filtered = hasStatus
-        ? mapped.filter((o) => o.status === statusFilter)
+        ? mapped.filter(o => o.status === statusFilter)
         : mapped;
 
-      setOrders(filtered);
+      // Apply client-side pagination to ensure the UI can page through the mock data
+      const PAGE_SIZE = 10;
+      const paginated = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+      setOrders(paginated);
       setPagination({
-        pageSize: data.page_size ?? 20,
-        total: hasStatus ? filtered.length : (data.total ?? mapped.length),
-        totalPages: hasStatus ? Math.max(1, Math.ceil(filtered.length / (data.page_size ?? 20))) : (data.total_pages ?? 1),
+        pageSize: PAGE_SIZE,
+        total: filtered.length,
+        totalPages: Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)),
       });
 
-      // Update the ref (no re-render) then sync dropdown only when new stores appear
+      // Update store options as new stores appear
       let hasNew = false;
-      mapped.forEach((o) => {
+      mapped.forEach(o => {
         if (o.store && o.store_id != null && !(o.store in storeIdMapRef.current)) {
           storeIdMapRef.current[o.store] = o.store_id;
           hasNew = true;
@@ -198,326 +186,337 @@ export default function OrderManagement() {
       if (hasNew) setStoreOptions(Object.keys(storeIdMapRef.current).sort());
 
     } catch (err) {
-      console.error('Failed to load orders:', err);
+      console.error('[OrderManagement] fetch failed:', err?.response?.status, err?.message);
       setError('Failed to load orders. Please try again.');
     } finally {
       setLoading(false);
     }
-  }, [currentPage, searchQuery, storeFilter, statusFilter, dateRangeType, customStartDate, customEndDate]);
+  }, [currentPage, searchQuery, storeFilter, statusFilter, dateRangeType, customStart, customEnd]);
 
-  // ── Drawer state ────────────────────────────────────────────────
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [activeOrder, setActiveOrder] = useState(null);
+  useEffect(() => { fetchOrders(); }, [fetchOrders]);
 
-  // Sync effect to watch adjustments and hit the network
-  useEffect(() => {
-    fetchOrders();
+  // Reset page when filters change
+  useEffect(() => { setCurrentPage(1); }, [searchQuery, storeFilter, statusFilter, dateRangeType, customStart, customEnd]);
+
+  // ── WebSocket: re-fetch orders when backend signals orders list is stale ─────
+  const handleSocketMessage = useCallback((data) => {
+    const refresh = data.refresh ?? [];
+    if (refresh.includes('orders.list')) {
+      console.log(`[WS] ${data.event} → re-fetching orders list`);
+      fetchOrders();
+    }
   }, [fetchOrders]);
 
-  // Reset back to page 1 whenever any filters drop or change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, storeFilter, statusFilter, dateRangeType, customStartDate, customEndDate]);
+  useDashboardSocket(handleSocketMessage);
 
-  // storeOptions is already maintained as state above — no useMemo needed
-
-  // ── Checkbox Interactions ──────────────────────────────────────
-  const handleSelectAll = (e) => {
-    setSelectedOrders(e.target.checked ? orders.map((o) => o.id) : []);
-  };
-
-  const handleSelectOrder = (id) => {
-    setSelectedOrders((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
-
-  // ── Status update: call API + reflect in the table row immediately ─────────
+  // ── Status update from drawer ─────────────────────────────────────────────
   const handleStatusUpdate = useCallback(async (orderId, newStatus) => {
     try {
       await updateOrderStatus(orderId, { status: newStatus });
-      // Update the status badge in the table list without a full refetch
-      setOrders((prev) =>
-        prev.map((o) => {
-          if (o.order_id !== orderId) return o;
-          const style = STATUS_STYLES[newStatus] ?? { bg: '#F2F4F6', text: '#45464D' };
-          return { ...o, status: newStatus, statusBg: style.bg, statusText: style.text };
-        })
-      );
-      // Also sync the active order shown in the drawer
-      setActiveOrder((prev) =>
+      const style = STATUS_STYLES[newStatus] ?? { bg: '#F2F4F6', text: '#45464D' };
+      setOrders(prev => prev.map(o =>
+        o.order_id === orderId
+          ? { ...o, status: newStatus, statusBg: style.bg, statusText: style.text }
+          : o
+      ));
+      setActiveOrder(prev =>
         prev?.order_id === orderId ? { ...prev, status: newStatus } : prev
       );
     } catch (err) {
-      console.error('Failed to update order status from table:', err);
+      console.error('[OrderManagement] status update failed:', err);
     }
   }, []);
 
-  return (
-    <div className="p-2 flex flex-col h-screen font-['Inter'] text-[#191c1e] antialiased relative overflow-hidden">
+  // ── Clear filters ─────────────────────────────────────────────────────────
+  const clearFilters = () => {
+    setSearchQuery('');
+    setStoreFilter('All Stores');
+    setStatusFilter('All');
+    setDateRangeType('All Time');
+    setCustomStart('');
+    setCustomEnd('');
+  };
 
-      {/* Filter Bar */}
-      <section className="sticky top-0 z-30 bg-white rounded-xl border border-[#c6c6cd] p-4 mb-4 shadow-sm flex-shrink-0">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+  const hasActiveFilters =
+    searchQuery || storeFilter !== 'All Stores' ||
+    statusFilter !== 'All' || dateRangeType !== 'All Time';
+
+  return (
+    <div className="p-4 sm:p-6 flex flex-col h-full font-['Inter'] text-[#191c1e] antialiased overflow-hidden">
+
+      {/* ── Filter bar ───────────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl border border-[#c6c6cd] shadow-sm p-4 mb-4 flex-shrink-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 items-start sm:items-end">
 
           {/* Search */}
-          <div>
-            <label className="text-[12px] font-medium tracking-wider text-[#45464d] mb-1 block">Search</label>
-            <input
-              className="w-full border border-[#c6c6cd] rounded-lg px-4 py-2 text-[14px] focus:border-[#3980f4] focus:ring-1 focus:ring-[#3980f4] outline-none transition-all"
-              placeholder="Code, Name, or Email…"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
-          {/* Store */}
-          <div>
-            <label className="text-[12px] font-medium tracking-wider text-[#45464d] mb-1 block">Store</label>
-            <select
-              className="w-full border border-[#c6c6cd] rounded-lg px-2 py-2 text-[14px] bg-white focus:border-[#3980f4] outline-none"
-              value={storeFilter}
-              onChange={(e) => setStoreFilter(e.target.value)}
-            >
-              <option value="All Stores">All Stores</option>
-              {storeOptions.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Status */}
-          <div>
-            <label className="text-[12px] font-medium tracking-wider text-[#45464d] mb-1 block">Order Status</label>
-            <select
-              className="w-full border border-[#c6c6cd] rounded-lg px-2 py-2 text-[14px] bg-white focus:border-[#3980f4] outline-none"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="All">All Statuses</option>
-              <option value="Pending">Pending</option>
-              <option value="Confirmed">Confirmed</option>
-              <option value="Out for Delivery">Out for Delivery</option>
-              <option value="Delivered">Delivered</option>
-              <option value="Cancelled">Cancelled</option>
-            </select>
-          </div>
-
-          {/* Date Range */}
-          <div>
-            <label className="text-[12px] font-medium tracking-wider text-[#45464d] mb-1 block">Date Range</label>
-            <select
-              className="w-full border border-[#c6c6cd] rounded-lg px-2 py-2 text-[14px] bg-white focus:border-[#3980f4] outline-none"
-              value={dateRangeType}
-              onChange={(e) => setDateRangeType(e.target.value)}
-            >
-              <option value="All Time">All Time</option>
-              <option value="7days">Last 7 Days</option>
-              <option value="thisMonth">This Month</option>
-              <option value="custom">Custom Dates</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Custom date inputs */}
-        {dateRangeType === 'custom' && (
-          <div className="flex gap-4 mt-4 p-3 bg-[#f2f4f6] rounded-lg">
-            <div className="w-1/2">
-              <label className="text-[11px] font-semibold text-[#45464d] mb-1 block">Start Date</label>
+          <div className="w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[220px]">
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+              Search
+            </label>
+            <div className="relative">
+              <HiOutlineSearch size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#76777d] pointer-events-none" />
               <input
-                type="date"
-                className="w-full border border-[#c6c6cd] rounded-md px-2 py-1 text-[13px]"
-                value={customStartDate}
-                onChange={(e) => setCustomStartDate(e.target.value)}
+                type="text"
+                placeholder="Customer name, email or order number…"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 border border-[#c6c6cd] rounded-lg text-[13px] outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all"
               />
             </div>
-            <div className="w-1/2">
-              <label className="text-[11px] font-semibold text-[#45464d] mb-1 block">End Date</label>
-              <input
-                type="date"
-                className="w-full border border-[#c6c6cd] rounded-md px-2 py-1 text-[13px]"
-                value={customEndDate}
-                onChange={(e) => setCustomEndDate(e.target.value)}
-              />
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+            {/* Store */}
+            <div className="w-full sm:w-auto">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+                Store
+              </label>
+              <select
+                value={storeFilter}
+                onChange={e => setStoreFilter(e.target.value)}
+                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] bg-white outline-none focus:border-[#2db465] min-w-0 sm:min-w-[140px]"
+              >
+                <option value="All Stores">All Stores</option>
+                {storeOptions.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+
+            {/* Status */}
+            <div className="w-full sm:w-auto">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+                Status
+              </label>
+              <select
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] bg-white outline-none focus:border-[#2db465] min-w-0 sm:min-w-[150px]"
+              >
+                <option value="All">All Statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="Packed">Packed</option>
+                <option value="Out for Delivery">Out for Delivery</option>
+                <option value="Delivered">Delivered</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+            </div>
+
+            {/* Date Range */}
+            <div className="w-full sm:w-auto">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+                Date Range
+              </label>
+              <select
+                value={dateRangeType}
+                onChange={e => setDateRangeType(e.target.value)}
+                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] bg-white outline-none focus:border-[#2db465] min-w-0 sm:min-w-[140px]"
+              >
+                <option value="All Time">All Time</option>
+                <option value="7days">Last 7 Days</option>
+                <option value="thisMonth">This Month</option>
+                <option value="custom">Custom Dates</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Clear */}
+          {hasActiveFilters && (
+            <div className="w-full sm:w-auto sm:self-end mt-1 sm:mt-0">
+              <button
+                onClick={clearFilters}
+                className="w-full sm:w-auto px-4 py-2 text-[13px] font-semibold text-[#76777d] border border-[#c6c6cd] rounded-lg hover:bg-[#f2f4f6] transition-colors"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Custom date pickers */}
+        {dateRangeType === 'custom' && (
+          <div className="flex flex-col sm:flex-row gap-3 mt-3 pt-3 border-t border-[#e6e8ea]">
+            <div className="flex-1">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">From</label>
+              <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)}
+                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] outline-none focus:border-[#2db465]" />
+            </div>
+            <div className="flex-1">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">To</label>
+              <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)}
+                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] outline-none focus:border-[#2db465]" />
             </div>
           </div>
         )}
-      </section>
+      </div>
 
-      {/* Table */}
-      <section className="bg-white rounded-xl border border-[#c6c6cd] shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
-        <div className="overflow-y-auto flex-1 min-h-0 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-          <table className="w-full text-left border-collapse table-fixed">
-            <thead className="sticky top-0 z-20 bg-[#f2f4f6]">
-              <tr className="border-b border-[#c6c6cd]">
-                <th className="px-6 py-3 text-[12px] font-medium tracking-wider text-[#505f76] uppercase w-16">
-                  <input
-                    type="checkbox"
-                    className="rounded border-[#c6c6cd] text-black focus:ring-black"
-                    onChange={handleSelectAll}
-                    checked={orders.length > 0 && selectedOrders.length === orders.length}
-                  />
-                </th>
-                <th className="px-6 py-3 text-[12px] font-medium tracking-wider text-[#505f76] uppercase w-28">Order Code</th>
-                <th className="px-6 py-3 text-[12px] font-medium tracking-wider text-[#505f76] uppercase">Customer</th>
-                <th className="px-6 py-3 text-[12px] font-medium tracking-wider text-[#505f76] uppercase w-32">Store</th>
-                <th className="px-6 py-3 text-[12px] font-medium tracking-wider text-[#505f76] uppercase w-36">Date</th>
-                <th className="px-6 py-3 text-[12px] font-medium tracking-wider text-[#505f76] uppercase w-28">Total</th>
-                <th className="px-6 py-3 text-[12px] font-medium tracking-wider text-[#505f76] uppercase w-36">Status</th>
-                <th className="px-6 py-3 text-[12px] font-medium tracking-wider text-[#505f76] uppercase text-right w-32">Actions</th>
+      {/* ── Table ────────────────────────────────────────────────── */}
+      <div className="bg-white rounded-2xl border border-[#c6c6cd] shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
+
+        <div className="flex-1 overflow-auto [scrollbar-width:thin] [scrollbar-color:#c6c6cd_transparent]">
+          <table className="w-full text-left border-collapse whitespace-nowrap min-w-[800px]">
+            <thead className="bg-[#eaf7ef] border-b border-[#c6c6cd] sticky top-0 z-10 shadow-sm">
+              <tr>
+                <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#76777d] w-28">Order No.</th>
+                <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#76777d]">Customer</th>
+                <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#76777d] w-32">Store</th>
+                <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#76777d] w-32">Date</th>
+                <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#76777d] w-28">Total</th>
+                <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#76777d] w-36">Status</th>
+                <th className="px-6 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#76777d] text-right w-28 pr-6">Actions</th>
               </tr>
             </thead>
+            <tbody className="divide-y divide-[#e6e8ea]">
 
-            <tbody className="divide-y divide-[#c6c6cd]">
+              {/* Loading */}
               {loading && (
-                <tr>
-                  <td colSpan="8" className="text-center py-10 text-[14px] text-[#45464d]">
-                    Loading orders…
-                  </td>
-                </tr>
+                <tr><td colSpan="7" className="text-center py-14">
+                  <div className="flex flex-col items-center gap-3 text-[#76777d]">
+                    <div className="w-6 h-6 border-2 border-[#2db465] border-t-transparent rounded-full animate-spin" />
+                    <span className="text-[14px]">Loading orders…</span>
+                  </div>
+                </td></tr>
               )}
 
+              {/* Error */}
               {!loading && error && (
-                <tr>
-                  <td colSpan="8" className="text-center py-10 text-[14px] text-[#ba1a1a]">
-                    {error}
-                    <button
-                      onClick={fetchOrders}
-                      className="ml-3 text-[#3980f4] underline underline-offset-2"
-                    >
-                      Retry
-                    </button>
-                  </td>
-                </tr>
+                <tr><td colSpan="7" className="text-center py-12">
+                  <p className="text-[14px] text-red-500 mb-2">{error}</p>
+                  <button onClick={fetchOrders} className="text-[13px] text-[#2db465] font-semibold underline underline-offset-2">Retry</button>
+                </td></tr>
               )}
 
+              {/* Empty */}
               {!loading && !error && orders.length === 0 && (
-                <tr>
-                  <td colSpan="8" className="text-center py-10 text-[14px] text-[#45464d] bg-[#f7f9fb]/50">
-                    No orders match the defined filters.
-                  </td>
-                </tr>
+                <tr><td colSpan="7" className="text-center py-14 text-[14px] text-[#76777d]">
+                  No orders match the current filters.
+                </td></tr>
               )}
 
+              {/* Data rows */}
               {!loading && !error && orders.map((order, idx) => {
-                const isChecked = selectedOrders.includes(order.id);
+                const avatarColor = AVATAR_COLORS[idx % AVATAR_COLORS.length];
                 return (
-                  <tr
-                    key={order.order_id || idx}
-                    className={`hover:bg-[#f2f4f6] transition-colors group ${isChecked ? 'bg-[#d0e1fb]/20' : ''}`}
+                  <tr key={order.order_id ?? idx}
+                    className="hover:bg-[#f2fbf6] transition-colors group cursor-pointer"
+                    onClick={() => { setActiveOrder(order); setIsDrawerOpen(true); }}
                   >
-                    <td className="px-6 py-2.5">
-                      <input
-                        type="checkbox"
-                        className="rounded border-[#c6c6cd] text-black focus:ring-black"
-                        checked={isChecked}
-                        onChange={() => handleSelectOrder(order.id)}
-                      />
+                    {/* Order No. */}
+                    <td className="px-6 py-3 w-28">
+                      <span className="font-mono text-[13px] font-semibold text-[#191c1e]">{order.id}</span>
                     </td>
-                    <td className="px-6 py-2.5 font-['JetBrains_Mono'] text-[13px] font-semibold truncate">{order.id}</td>
-                    <td className="px-6 py-2.5">
+
+                    {/* Customer */}
+                    <td className="px-6 py-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-7 h-7 rounded-full bg-[#e6e8ea] flex items-center justify-center text-[11px] font-bold flex-shrink-0">
+                        <div className="w-9 h-9 rounded-full flex items-center justify-center text-[13px] font-bold flex-shrink-0 text-white"
+                          style={{ backgroundColor: avatarColor }}>
                           {order.initials}
                         </div>
-                        <div className="truncate">
-                          <p className="text-[13px] font-semibold text-[#191c1e] leading-tight truncate">{order.name}</p>
-                          <p className="text-[11px] text-[#45464d] truncate">{order.email}</p>
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-semibold text-[#191c1e] truncate group-hover:text-[#2db465] transition-colors">{order.name}</p>
+                          <p className="text-[11px] text-[#76777d] truncate">{order.email}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-2.5 text-[13px] truncate">{order.store}</td>
-                    <td className="px-6 py-2.5 text-[13px] text-[#45464d] truncate">{order.date}</td>
-                    <td className="px-6 py-2.5 text-[13px] font-semibold text-[#191c1e]">{order.total}</td>
-                    <td className="px-6 py-2.5">
+
+                    {/* Store */}
+                    <td className="px-6 py-3 w-32">
+                      <p className="text-[13px] text-[#45464d] truncate">{order.store}</p>
+                    </td>
+
+                    {/* Date */}
+                    <td className="px-6 py-3 w-32">
+                      <p className="text-[13px] text-[#45464d]">{order.date}</p>
+                    </td>
+
+                    {/* Total */}
+                    <td className="px-6 py-3 w-28">
+                      <p className="text-[13px] font-semibold text-[#191c1e]">{order.total}</p>
+                    </td>
+
+                    {/* Status */}
+                    <td className="px-6 py-3 w-36">
                       <span
-                        className="inline-flex items-center px-2 py-[1px] rounded-full text-[11px] font-bold whitespace-nowrap"
+                        className="inline-flex items-center px-2.5 py-[3px] rounded-full text-[11px] font-semibold whitespace-nowrap"
                         style={{ backgroundColor: order.statusBg, color: order.statusText }}
                       >
                         {order.status}
                       </span>
                     </td>
-                    <td className="px-6 py-2.5 text-right whitespace-nowrap">
+
+                    {/* Actions */}
+                    <td className="px-6 py-3 w-28 text-right pr-6">
                       <button
                         type="button"
-                        onClick={() => {
-                          setActiveOrder(order);
-                          setIsDrawerOpen(true);
-                        }}
-                        className="text-[#3980f4] text-[13px] font-semibold hover:underline underline-offset-4"
+                        onClick={e => { e.stopPropagation(); setActiveOrder(order); setIsDrawerOpen(true); }}
+                        className="text-[#2db465] text-[13px] font-semibold hover:underline underline-offset-4"
                       >
-                        View Details
+                        View
                       </button>
                     </td>
                   </tr>
-                );
+                )
               })}
             </tbody>
           </table>
         </div>
 
-        {/* Pagination Footer */}
-        <div className="px-6 py-3 bg-[#f2f4f6] border-t border-[#c6c6cd] flex items-center justify-between mt-auto flex-shrink-0">
-          <p className="text-[14px] text-[#45464d]">
-            Showing{' '}
-            <span className="font-semibold text-[#191c1e]">
-              {orders.length === 0 ? 0 : (currentPage - 1) * pagination.pageSize + 1}–{Math.min(currentPage * pagination.pageSize, pagination.total)}
-            </span>{' '}
-            of{' '}
-            <span className="font-semibold text-[#191c1e]">{pagination.total}</span> orders
+        {/* Pagination footer */}
+        <div className="px-4 sm:px-6 py-3 bg-[#eaf7ef] border-t border-[#c6c6cd] flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0 flex-shrink-0">
+          <p className="text-[13px] text-[#76777d] text-center sm:text-left">
+            {loading ? 'Loading…' : (
+              <>
+                Showing{' '}
+                <span className="font-semibold text-[#191c1e]">
+                  {orders.length === 0 ? 0 : (currentPage - 1) * pagination.pageSize + 1}–{Math.min(currentPage * pagination.pageSize, pagination.total)}
+                </span>{' '}
+                of <span className="font-semibold text-[#191c1e]">{pagination.total}</span> orders
+              </>
+            )}
           </p>
-          <div className="flex items-center gap-1">
-            <button
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#e6e8ea] disabled:opacity-40 disabled:hover:bg-transparent transition-colors text-[#76777d]"
-            >
-              <MdOutlineKeyboardArrowLeft size={20} />
-            </button>
-            {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((p) => (
+          {pagination.totalPages > 1 && (
+            <div className="flex flex-wrap justify-center items-center gap-1">
               <button
-                key={p}
-                onClick={() => setCurrentPage(p)}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center text-[14px] font-semibold transition-colors ${p === currentPage ? 'bg-black text-white' : 'hover:bg-[#e6e8ea]'
-                  }`}
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#e6e8ea] disabled:opacity-40 text-[#76777d] transition-colors"
               >
-                {p}
+                <MdOutlineKeyboardArrowLeft size={20} />
               </button>
-            ))}
-            <button
-              disabled={currentPage === pagination.totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(p + 1, pagination.totalPages))}
-              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#e6e8ea] disabled:opacity-40 disabled:hover:bg-transparent transition-colors text-[#76777d]"
-            >
-              <MdOutlineKeyboardArrowRight size={20} />
-            </button>
-          </div>
+              {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map(p => (
+                <button key={p} onClick={() => setCurrentPage(p)}
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center text-[13px] font-semibold transition-colors ${p === currentPage ? 'bg-[#1a4d2e] text-white' : 'hover:bg-[#e6e8ea] text-[#191c1e]'}`}>
+                  {p}
+                </button>
+              ))}
+              <button
+                disabled={currentPage === pagination.totalPages}
+                onClick={() => setCurrentPage(p => Math.min(p + 1, pagination.totalPages))}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#e6e8ea] disabled:opacity-40 text-[#76777d] transition-colors"
+              >
+                <MdOutlineKeyboardArrowRight size={20} />
+              </button>
+            </div>
+          )}
         </div>
-      </section>
+      </div>
 
-      {/* Order Detail Drawer */}
+      {/* ── Order detail drawer ───────────────────────────────────── */}
       <div
-        className={`fixed inset-0 z-[60] bg-[#191c1e]/40 backdrop-blur-sm transition-opacity duration-300 ease-in-out ${isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-          }`}
+        className={`fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm transition-opacity duration-300 ${isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}`}
         onClick={() => setIsDrawerOpen(false)}
       >
         <div
-          className={`absolute right-0 top-0 h-full w-full bg-white border-l border-[#c6c6cd] shadow-2xl transform transition-transform duration-300 ease-in-out ${isDrawerOpen ? 'translate-x-0' : 'translate-x-full'
-            }`}
-          onClick={(e) => e.stopPropagation()}
+          className={`absolute right-0 top-0 h-full w-full max-w-4xl bg-white shadow-2xl transform transition-transform duration-300 ${isDrawerOpen ? 'translate-x-0' : 'translate-x-full'}`}
+          onClick={e => e.stopPropagation()}
         >
-          {activeOrder ? (
+          {activeOrder && (
             <div className="h-full flex flex-col">
               <OrderDetail
                 order={activeOrder}
                 onClose={() => setIsDrawerOpen(false)}
                 onStatusChange={handleStatusUpdate}
               />
-            </div>
-          ) : (
-            <div className="h-full flex items-center justify-center text-[#45464d] text-sm">
-              No order selected
             </div>
           )}
         </div>

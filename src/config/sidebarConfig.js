@@ -4,6 +4,11 @@ import {
   Users,
   FileText,
   Settings,
+  Undo2,
+  Aperture,
+  CreditCard,
+  Truck,
+  Coins
 } from "lucide-react";
 
 export const sidebarConfig = [
@@ -20,16 +25,43 @@ export const sidebarConfig = [
   {
     name: "Customers",
     icon: Users,
-    path: "/customers",
+    path: "/customermanagement",
+  },
+  {
+    name: "Returns",
+    icon: Undo2,
+    path: "/returnmanagement",
+  },
+  {
+    name: "Cms",
+    icon: Aperture,
+    path: "/cms-management",
+  },
+  {
+    name: "Users",
+    icon: Users,
+    path: "/user-management",
   },
   {
     name: "Reports",
     icon: FileText,
-    path: "/reports",
+    path: "/reportsManagement",
   },
   {
-    name: "Settings",
-    icon: Settings,
-    path: "/settings",
+    name: "Transactions",
+    icon: CreditCard,
+    path: "/transactions",
   },
+  {
+    name: "Delivery Zones",
+    icon: Truck,
+    path: "/delivery-zones",
+  },
+  {
+    name: "Supercoins",
+    icon: Coins,
+    path: "/supercoinsManagement",
+  },
+
+
 ];

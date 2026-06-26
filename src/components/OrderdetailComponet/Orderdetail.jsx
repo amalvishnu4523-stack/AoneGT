@@ -1,193 +1,174 @@
-import { useState, useEffect } from "react";
-import { AiOutlineCloseCircle } from "react-icons/ai";
+import { useState, useEffect } from 'react';
+import { IoClose } from 'react-icons/io5';
+import { MdOutlineCheckCircle, MdOutlineLocalShipping, MdOutlineInventory2, MdOutlinePayment } from 'react-icons/md';
+import { BsBoxSeam, BsClock, BsGeoAlt, BsPerson } from 'react-icons/bs';
+import { HiOutlineDocumentText } from 'react-icons/hi';
 import {
   getOrderDetails,
   getOrderTimeline,
   updateOrderStatus,
   getOrderInvoice,
   verifyPayment,
-} from "../../services/orderService";
+} from '../../services/orderService';
 
-// ============================================================================
-// CONFIGURATION & CONSTANTS
-// ============================================================================
+// ── Status config ─────────────────────────────────────────────────────────────
 const STATUS_CONFIG = {
-  Pending:          { label: "Pending",          color: "bg-amber-100 text-amber-800",     dot: "bg-amber-400" },
-  Confirmed:        { label: "Confirmed",        color: "bg-blue-100 text-blue-800",       dot: "bg-blue-400" },
-  Packed:           { label: "Packed",           color: "bg-purple-100 text-purple-800",   dot: "bg-purple-400" },
-  "Out for Delivery": { label: "In Transit",      color: "bg-teal-100 text-teal-800",       dot: "bg-teal-400" },
-  Delivered:        { label: "Delivered",        color: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-400" },
-  Returned:         { label: "Returned",         color: "bg-slate-100 text-slate-600",     dot: "bg-slate-400" },
-  Refunded:         { label: "Refunded",         color: "bg-pink-100 text-pink-800",       dot: "bg-pink-400" },
-  Cancelled:        { label: "Cancelled",        color: "bg-red-100 text-red-800",         dot: "bg-red-400" },
+  Pending: { label: 'Pending', bg: '#FFF7ED', text: '#9A3412', dot: 'bg-amber-400' },
+  Packed: { label: 'Packed', bg: '#F5F3FF', text: '#5B21B6', dot: 'bg-purple-400' },
+  'Out for Delivery': { label: 'Out for Delivery', bg: '#F0F9FF', text: '#075985', dot: 'bg-teal-400' },
+  Delivered: { label: 'Delivered', bg: '#F0FDF4', text: '#166534', dot: 'bg-emerald-400' },
+  Cancelled: { label: 'Cancelled', bg: '#FEF2F2', text: '#991B1B', dot: 'bg-red-400' },
 };
 
-const BORDER_COLORS = {
-  Pending: "#f59e0b", Confirmed: "#3b82f6", Packed: "#a855f7",
-  "Out for Delivery": "#14b8a6", Delivered: "#10b981", Returned: "#6b7280",
-  Refunded: "#ec4899", Cancelled: "#ef4444",
+// Workflow steps shown in timeline
+const WORKFLOW = ['Pending', 'Packed', 'Out for Delivery', 'Delivered'];
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const fmtDate = (iso) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? '—'
+    : d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
 };
 
-const STATIC_TIMELINE_STEPS = [
-  { status: "Pending",          label: "Order Placed",     alwaysTrue: true },
-  { status: "Confirmed",        label: "Payment Verified", alwaysTrue: true },
-  { status: "Packed",           label: "Packed" },
-  { status: "Out for Delivery", label: "Out for Delivery" },
-  { status: "Delivered",        label: "Delivered" },
-];
-
-// Format ISO → "Jun 03, 2026 · 14:32"
 const fmtDateTime = (iso) => {
   if (!iso) return null;
   const d = new Date(iso);
-  const date = d.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
-  const time = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  if (isNaN(d.getTime())) return String(iso);
+  const date = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+  const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
   return `${date} · ${time}`;
 };
 
-// ============================================================================
-// SUB-COMPONENTS
-// ============================================================================
+// ── Tiny shared components ────────────────────────────────────────────────────
 function StatusBadge({ status }) {
-  const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.Delivered;
+  const cfg = STATUS_CONFIG[status] ?? { label: status, bg: '#F2F4F6', text: '#45464D', dot: 'bg-slate-400' };
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide ${cfg.color}`}>
+    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold"
+      style={{ backgroundColor: cfg.bg, color: cfg.text }}>
       <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
       {cfg.label}
     </span>
   );
 }
 
-function UpdateStatusModal({ onClose, currentStatus, onUpdate, orderId }) {
-  const [selected, setSelected] = useState(currentStatus);
-  const [reason, setReason] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [apiError, setApiError] = useState(null);
+function SectionCard({ icon: Icon, title, children, action }) {
+  return (
+    <div className="bg-white rounded-xl border border-[#e6e8ea] overflow-hidden">
+      <div className="px-5 py-3 bg-[#f7f9fb] border-b border-[#e6e8ea] flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          {Icon && <Icon size={15} className="text-[#45464d]" />}
+          <span className="text-[13px] font-semibold text-[#191c1e]">{title}</span>
+        </div>
+        {action}
+      </div>
+      {children}
+    </div>
+  );
+}
 
-  const handleUpdate = async () => {
+function Spinner() {
+  return <div className="flex justify-center py-8"><div className="w-5 h-5 border-2 border-[#166534] border-t-transparent rounded-full animate-spin" /></div>;
+}
+
+// ── Update Status Modal ───────────────────────────────────────────────────────
+function UpdateStatusModal({ currentStatus, orderId, onClose, onUpdated }) {
+  const [selected, setSelected] = useState(currentStatus);
+  const [reason, setReason] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+
+  const handleSave = async () => {
+    if (selected === 'Cancelled' && !reason.trim()) return;
     setLoading(true);
-    setApiError(null);
+    setErr(null);
     try {
       const payload = { status: selected };
-      if (selected === "Cancelled" && reason.trim()) {
-        payload.reason = reason.trim();
-      }
+      if (selected === 'Cancelled' && reason.trim()) payload.reason = reason.trim();
       await updateOrderStatus(orderId, payload);
-      onUpdate(selected);
+      onUpdated(selected);
       onClose();
-    } catch (err) {
-      console.error("Failed to update order status:", err);
-      setApiError(
-        err?.response?.data?.detail ||
-        err?.response?.data?.message ||
-        "Failed to update status. Please try again."
-      );
+    } catch (e) {
+      setErr(e?.response?.data?.detail ?? e?.response?.data?.message ?? 'Failed to update status.');
     } finally {
       setLoading(false);
     }
   };
 
-  const borderColor = BORDER_COLORS[selected] || "#cbd5e1";
+  const cfg = STATUS_CONFIG[selected] ?? {};
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: "rgba(4,22,39,0.65)", backdropFilter: "blur(6px)" }}
-    >
-      <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-slate-200 flex flex-col">
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" style={{ fontFamily: 'Inter, sans-serif' }}>
         {/* Header */}
-        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex justify-between items-start">
+        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Update Order Status</h2>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-xs text-slate-500">Reference</span>
-              <span className="font-mono text-xs bg-slate-800 text-slate-100 px-2 py-0.5 rounded">
-                {orderId}
-              </span>
-            </div>
+            <h3 className="text-[15px] font-bold text-[#191c1e]">Update Order Status</h3>
+            <p className="text-[11px] text-[#76777d] mt-0.5 font-mono">Order #{orderId}</p>
           </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-full"
-          >
-            ✕
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400">
+            <IoClose size={18} />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-6 space-y-5 overflow-y-auto max-h-[70vh]">
-          {apiError && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-700 font-medium">
-              {apiError}
-            </div>
-          )}
+        <div className="p-6 space-y-5">
+          {err && <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 text-[12px] text-red-700">{err}</div>}
+
+          {/* Dropdown */}
           <div>
-            <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-              Target Status
-            </label>
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-2 block">Target Status</label>
             <div className="relative">
               <select
                 value={selected}
                 onChange={e => setSelected(e.target.value)}
-                className="w-full appearance-none bg-slate-50 border rounded-xl text-sm text-slate-900 py-2.5 px-3 pr-8 focus:outline-none focus:ring-2 focus:ring-teal-400"
-                style={{ borderColor, boxShadow: `0 0 0 1px ${borderColor}20` }}
+                className="w-full appearance-none rounded-xl text-[14px] py-2.5 px-3 pr-8 outline-none focus:ring-2 bg-slate-50 border"
+                style={{ borderColor: cfg.text ?? '#c6c6cd', boxShadow: `0 0 0 1px ${cfg.bg ?? '#f2f4f6'}` }}
               >
-                {Object.entries(STATUS_CONFIG).map(([val, cfg]) => (
-                  <option key={val} value={val}>{cfg.label}</option>
-                ))}
+                {WORKFLOW.map(s => <option key={s} value={s}>{s}</option>)}
+                <option value="Cancelled">Cancelled</option>
               </select>
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none text-xs">▼</span>
             </div>
           </div>
 
-          {selected === "Cancelled" && (
+          {/* Quick select pills */}
+          <div className="flex flex-wrap gap-2">
+            {[...WORKFLOW, 'Cancelled'].map(s => {
+              const c = STATUS_CONFIG[s] ?? {};
+              return (
+                <button key={s} type="button" onClick={() => setSelected(s)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${selected === s ? 'ring-2 ring-offset-1 ring-current scale-105' : 'opacity-60 hover:opacity-100'}`}
+                  style={{ backgroundColor: c.bg, color: c.text }}>
+                  {s}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Cancellation reason */}
+          {selected === 'Cancelled' && (
             <div>
-              <label className="block text-xs font-semibold text-red-500 uppercase tracking-wider mb-2">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-red-500 mb-2 block">
                 Reason for Cancellation *
               </label>
-              <textarea
-                value={reason}
-                onChange={e => setReason(e.target.value)}
-                rows={3}
-                placeholder="Explain why this order is being cancelled..."
-                className="w-full bg-red-50 border border-red-200 rounded-xl text-sm text-slate-900 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-red-400 resize-none"
-              />
+              <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)}
+                placeholder="Explain why this order is being cancelled…"
+                className="w-full bg-red-50 border border-red-200 rounded-xl text-[13px] px-3 py-2.5 outline-none focus:ring-2 focus:ring-red-300 resize-none" />
             </div>
           )}
-
-          {/* Quick Selection Buttons */}
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {Object.entries(STATUS_CONFIG).map(([val, cfg]) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => setSelected(val)}
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${cfg.color} ${
-                  selected === val ? "ring-2 ring-offset-1 ring-current scale-105" : "opacity-60 hover:opacity-100"
-                }`}
-              >
-                {cfg.label}
-              </button>
-            ))}
-          </div>
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl hover:bg-slate-100"
-          >
+        <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-2">
+          <button onClick={onClose}
+            className="px-4 py-2 border border-slate-200 text-slate-700 text-[13px] font-semibold rounded-xl hover:bg-slate-50">
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={handleUpdate}
-            disabled={loading}
-            className="px-5 py-2 bg-teal-600 text-white text-sm font-bold rounded-xl hover:bg-teal-700 shadow-sm active:scale-95 disabled:opacity-50"
-          >
-            {loading ? "Updating…" : "Save Changes"}
+          <button onClick={handleSave} disabled={loading || (selected === 'Cancelled' && !reason.trim())}
+            className="px-5 py-2 bg-[#166534] text-white text-[13px] font-bold rounded-xl hover:bg-green-800 disabled:opacity-50 transition-colors">
+            {loading ? 'Saving…' : 'Save Changes'}
           </button>
         </div>
       </div>
@@ -195,49 +176,42 @@ function UpdateStatusModal({ onClose, currentStatus, onUpdate, orderId }) {
   );
 }
 
-// ============================================================================
-// MAIN COMPONENT
-// ============================================================================
+// ── Main component ────────────────────────────────────────────────────────────
 export default function OrderDetail({ order, onClose, onStatusChange }) {
-  const [orderStatus, setOrderStatus] = useState(order?.status || "Pending");
+  const [orderStatus, setOrderStatus] = useState(order?.status || 'Pending');
   const [showModal, setShowModal] = useState(false);
+  const [statusLog, setStatusLog] = useState([]); // local history of status changes
+  const [apiStatusHistory, setApiStatusHistory] = useState([]);
 
-  // ── Detailed order data (items, shipping address, etc.) ───────────────────
-  const [details, setDetails]         = useState(null);
-  const [detailsLoading, setDetailsLoading] = useState(false);
-  const [detailsError, setDetailsError]   = useState(null);
+  // Detail data
+  const [details, setDetails] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
 
-  // ── Timeline data ─────────────────────────────────────────────────────────
-  const [timelineEvents, setTimelineEvents] = useState([]);
+  // Timeline
+  const [timeline, setTimeline] = useState([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
 
-  // ── Invoice / payment ─────────────────────────────────────────────────────
+  // Invoice / payment
   const [invoiceLoading, setInvoiceLoading] = useState(false);
-  const [verifyLoading, setVerifyLoading]   = useState(false);
+  const [verifyLoading, setVerifyLoading] = useState(false);
   const [paymentVerified, setPaymentVerified] = useState(
-    order?.payment_status === "Verified" || order?.payment_status === "paid"
+    order?.payment_status === 'Verified' || order?.payment_status === 'paid'
   );
 
-  // Sync status when order changes
+  // Sync when order prop changes
   useEffect(() => {
     if (order?.status) setOrderStatus(order.status);
-    setPaymentVerified(
-      order?.payment_status === "Verified" || order?.payment_status === "paid"
-    );
-  }, [order?.order_id, order?.status, order?.payment_status]);
+    setPaymentVerified(order?.payment_status === 'Verified' || order?.payment_status === 'paid');
+  }, [order?.order_id, order?.status]);
 
-  // Fetch full order details (items, address)
+  // Fetch detail
   useEffect(() => {
     if (!order?.order_id) return;
-    setDetailsLoading(true);
-    setDetailsError(null);
+    setDetailLoading(true);
     getOrderDetails(order.order_id)
-      .then((data) => setDetails(data))
-      .catch((err) => {
-        console.error("Failed to load order details:", err);
-        setDetailsError("Could not load order details.");
-      })
-      .finally(() => setDetailsLoading(false));
+      .then(data => setDetails(data))
+      .catch(e => console.error('Order detail error:', e?.response?.status))
+      .finally(() => setDetailLoading(false));
   }, [order?.order_id]);
 
   // Fetch timeline
@@ -245,451 +219,413 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
     if (!order?.order_id) return;
     setTimelineLoading(true);
     getOrderTimeline(order.order_id)
-      .then((data) => {
-        // Backend may return { results: [...] } or a plain array
+      .then(data => {
         const events = Array.isArray(data) ? data : (data?.results ?? data?.timeline ?? []);
-        setTimelineEvents(events);
+        setTimeline(events);
+        if (data?.status_history) {
+          setApiStatusHistory(data.status_history);
+        }
       })
-      .catch((err) => {
-        console.error("Failed to load timeline:", err);
-        setTimelineEvents([]);
-      })
+      .catch(e => console.error('Timeline error:', e?.response?.status))
       .finally(() => setTimelineLoading(false));
   }, [order?.order_id]);
 
-  // ── Invoice download ───────────────────────────────────────────────────────
-  const handleGenerateInvoice = async () => {
+  // Invoice
+  const handleInvoice = async () => {
     if (!order?.order_id) return;
     setInvoiceLoading(true);
     try {
       const data = await getOrderInvoice(order.order_id);
-      // If the backend returns a URL, open it; otherwise create a blob
-      if (data?.invoice_url) {
-        window.open(data.invoice_url, "_blank");
-      } else if (data instanceof Blob) {
+      if (data?.invoice_url) window.open(data.invoice_url, '_blank');
+      else if (data instanceof Blob) {
         const url = URL.createObjectURL(data);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `invoice-${order.id}.pdf`;
-        a.click();
+        const a = document.createElement('a');
+        a.href = url; a.download = `invoice-${order.id}.pdf`; a.click();
         URL.revokeObjectURL(url);
       }
-    } catch (err) {
-      console.error("Failed to generate invoice:", err);
-      alert("Could not generate invoice. Please try again.");
-    } finally {
-      setInvoiceLoading(false);
+    } catch (e) { 
+      const errorMsg = e?.response?.data?.message || 'Could not generate invoice.';
+      alert(errorMsg);
+      console.error('Invoice error:', e?.response?.data || e);
     }
+    finally { setInvoiceLoading(false); }
   };
 
-  // ── Payment verification ───────────────────────────────────────────────────
-  const handleVerifyPayment = async () => {
+  // Payment verify
+  const handleVerify = async () => {
     if (!order?.order_id) return;
     setVerifyLoading(true);
     try {
       await verifyPayment(order.order_id, { verified: true });
       setPaymentVerified(true);
-    } catch (err) {
-      console.error("Failed to verify payment:", err);
-      alert(
-        err?.response?.data?.detail ||
-        err?.response?.data?.message ||
-        "Payment verification failed. Please try again."
-      );
-    } finally {
-      setVerifyLoading(false);
-    }
+    } catch (e) { alert(e?.response?.data?.detail ?? 'Payment verification failed.'); }
+    finally { setVerifyLoading(false); }
+  };
+
+  // Status updated
+  const handleStatusUpdated = (newStatus) => {
+    const entry = {
+      from: orderStatus,
+      to: newStatus,
+      timestamp: fmtDateTime(new Date().toISOString()),
+      actor: 'Admin',
+      changed_at: new Date().toISOString(),
+      changed_by: { name: 'Admin' },
+      message: `Status manually updated to ${newStatus}.`,
+    };
+    setStatusLog(prev => [entry, ...prev]);
+    setApiStatusHistory(prev => [entry, ...prev]);
+    setOrderStatus(newStatus);
+    onStatusChange?.(order.order_id, newStatus);
   };
 
   if (!order) return null;
 
-  // Items come from the detailed fetch; fall back to the summary list on the order object
   const items = details?.items ?? order?.items ?? [];
-
-  // Shipping address from detailed data
-  const shippingAddress = details?.shipping_address ?? details?.address ?? null;
-
-  // Payment method: prefer detailed, fall back to summary
-  const paymentMethod =
-    details?.payment_method ?? order?.payment_method ?? "—";
-  const paymentStatus =
-    details?.payment_status ?? order?.payment_status ?? "—";
-
-  // ── Build timeline display ─────────────────────────────────────────────────
-  // If we got real timeline events from the API, use them; otherwise fall back
-  // to the static step-based display.
-  const hasApiTimeline = timelineEvents.length > 0;
+  const shippingAddr = details?.delivery_address ?? details?.shipping_address ?? details?.address ?? null;
+  const paymentMethod = details?.payment_method ?? order?.payment_method ?? '—';
+  const paymentStatus = details?.payment_status ?? order?.payment_status ?? '—';
+  
+  const apiSteps = details?.tracking_status?.tracking?.steps ?? [];
+  const finalTimeline = timeline.length > 0 ? timeline : apiSteps;
+  const hasApiTimeline = finalTimeline.length > 0;
+  
+  const currentStepIdx = WORKFLOW.indexOf(orderStatus);
 
   return (
-    <div className="h-full bg-slate-100 font-sans p-4 md:p-8 overflow-y-scroll">
-      <button
-        type="button"
-        onClick={onClose}
-        className="absolute top-8 right-14 text-red-600 hover:text-red-600 active:scale-95"
-      >
-        <AiOutlineCloseCircle size={30} />
-      </button>
+    <div className="h-full bg-[#f7f9fb] flex flex-col font-['Inter'] overflow-hidden">
 
-      <div className="max-w-7xl mx-auto">
-
-        {/* Breadcrumb Navigation */}
-        <div className="flex justify-between items-center mb-5">
-          <nav className="flex items-center gap-1.5 text-xs">
-            <span className="text-slate-400 font-semibold uppercase tracking-wider">Sales</span>
-            <span className="text-slate-300">›</span>
-            <span className="text-slate-400 font-semibold uppercase tracking-wider">Order Management</span>
-            <span className="text-slate-300">›</span>
-            <span className="text-teal-600 font-bold uppercase tracking-wider">{order.id}</span>
-          </nav>
-        </div>
-
-        {/* Action Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-7">
+      {/* ── Header ──────────────────────────────────────────────── */}
+      <div className="bg-white border-b border-[#e6e8ea] px-6 py-4 flex-shrink-0">
+        <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-black text-slate-900 flex items-center gap-3 flex-wrap">
-              Order {order.id}
+            <div className="flex items-center gap-3 flex-wrap">
+              <h2 className="text-[18px] font-bold text-[#191c1e]">Order {order.id}</h2>
               <StatusBadge status={orderStatus} />
-            </h2>
-            <p className="text-slate-400 text-sm mt-1">Placed on {order.date} via {order.store}</p>
+            </div>
+            <p className="text-[13px] text-[#76777d] mt-1">
+              Placed on {order.date} · {order.store}
+            </p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={handleGenerateInvoice}
-              disabled={invoiceLoading}
-              className="px-3.5 py-2 border border-slate-200 bg-white text-slate-700 text-sm font-semibold rounded-xl hover:bg-slate-50 flex items-center gap-2 active:scale-95 disabled:opacity-50"
-            >
-              {invoiceLoading ? "Generating…" : "↓ Generate Invoice"}
+          <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+            {/* Invoice */}
+            <button onClick={handleInvoice} disabled={invoiceLoading}
+              className="flex items-center gap-2 px-3.5 py-2 border border-[#c6c6cd] bg-white text-[#191c1e] text-[13px] font-bold rounded-xl hover:-translate-y-0.5 hover:shadow-md hover:bg-slate-50 disabled:opacity-50 transition-all duration-300">
+              <HiOutlineDocumentText size={16} />
+              {invoiceLoading ? 'Generating…' : 'Invoice'}
             </button>
-
-            <button
-              type="button"
-              onClick={() => setShowModal(true)}
-              className="px-5 py-2 bg-teal-600 text-white text-sm font-bold rounded-xl hover:bg-teal-700 shadow-sm active:scale-95"
-            >
-              Update Status
+            {/* Update Status */}
+            {orderStatus !== 'Delivered' && orderStatus !== 'Cancelled' && (
+              <button onClick={() => setShowModal(true)}
+                className="flex items-center gap-2 px-4 py-2 border border-green-700 bg-white text-green-800 text-[13px] font-bold rounded-xl hover:-translate-y-0.5 hover:shadow-md hover:bg-green-50 transition-all duration-300 shadow-sm">
+                <MdOutlineCheckCircle size={16} />
+                Update Status
+              </button>
+            )}
+            {/* Close */}
+            <button onClick={onClose}
+              className="w-9 h-9 flex items-center justify-center rounded-xl bg-red-500 hover:bg-red-600 text-white border border-transparent hover:-translate-y-0.5 hover:shadow-md transition-all duration-300">
+              <IoClose size={18} />
             </button>
-          </div>
-        </div>
-
-        {/* Details loading / error banner */}
-        {detailsLoading && (
-          <div className="mb-4 px-4 py-2.5 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium rounded-xl">
-            Loading order details…
-          </div>
-        )}
-        {detailsError && (
-          <div className="mb-4 px-4 py-2.5 bg-red-50 border border-red-200 text-red-700 text-xs font-medium rounded-xl">
-            {detailsError}
-          </div>
-        )}
-
-        {/* Dashboard Columns */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-          {/* Main Content (Left Column) */}
-          <div className="lg:col-span-8 space-y-6">
-
-            {/* Items Summary */}
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-              <div className="bg-slate-50 px-6 py-3.5 border-b border-slate-200">
-                <h3 className="font-bold text-slate-900 text-sm">
-                  Items Summary ({items.length || order.items_count || 0})
-                </h3>
-              </div>
-              <div className="divide-y divide-slate-100">
-                {detailsLoading && (
-                  <div className="p-5 text-sm text-slate-400 text-center">Loading items…</div>
-                )}
-                {!detailsLoading && items.length === 0 && (
-                  <div className="p-5 text-sm text-slate-400 text-center">No item details available.</div>
-                )}
-                {items.map((item, i) => (
-                  <div key={item.id ?? i} className="p-5 flex items-center gap-4">
-                    <div className="w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center text-xl font-bold shrink-0 text-slate-500">
-                      {item.image ? (
-                        <img src={item.image} alt={item.name} className="w-full h-full object-cover rounded-xl" />
-                      ) : (
-                        "📦"
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h4 className="font-bold text-slate-900 text-sm truncate">{item.name ?? item.product_name ?? "Product"}</h4>
-                      {(item.sku ?? item.product_code) && (
-                        <p className="text-slate-400 text-xs mt-0.5">SKU: {item.sku ?? item.product_code}</p>
-                      )}
-                      {item.variant && (
-                        <p className="text-slate-400 text-xs mt-0.5">Variant: {item.variant}</p>
-                      )}
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-slate-400 text-xs">Qty: {item.quantity ?? item.qty ?? 1}</p>
-                      <p className="font-black text-slate-900 text-base">
-                        {item.price
-                          ? `${order.total?.split(" ")[0] || "$"} ${parseFloat(item.price).toFixed(2)}`
-                          : "—"}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Financial Summary & Timeline Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-6">
-
-                {/* Financial Summary */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <h3 className="font-bold text-slate-900 text-sm mb-4">Financial Summary</h3>
-                  <div className="space-y-2.5">
-                    <div className="flex justify-between text-sm text-slate-500">
-                      <span>Subtotal</span>
-                      <span className="font-mono">
-                        {details?.subtotal
-                          ? `${details.currency || order.total?.split(" ")[0] || "$"} ${parseFloat(details.subtotal).toFixed(2)}`
-                          : order.subtotal}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm text-slate-500">
-                      <span>Delivery Fee</span>
-                      <span className="font-mono">
-                        {details?.shipping_fee != null
-                          ? `${details.currency || "$"} ${parseFloat(details.shipping_fee).toFixed(2)}`
-                          : order.shipping}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm text-slate-500">
-                      <span>Tax</span>
-                      <span className="font-mono">
-                        {details?.tax != null
-                          ? `${details.currency || "$"} ${parseFloat(details.tax).toFixed(2)}`
-                          : order.tax}
-                      </span>
-                    </div>
-                    <div className="pt-3 mt-1 border-t border-dashed border-slate-200 flex justify-between items-center">
-                      <span className="font-bold text-slate-900">Total</span>
-                      <span className="font-black text-xl text-slate-900 font-mono">
-                        {details?.total
-                          ? `${details.currency || order.total?.split(" ")[0] || "$"} ${parseFloat(details.total).toFixed(2)}`
-                          : order.total}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Payment Verification */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <h3 className="font-bold text-slate-900 text-sm mb-4">Payment Verification</h3>
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center">
-                      <span className="text-xs text-slate-500">Status</span>
-                      <span
-                        className={`px-2.5 py-0.5 text-white text-[10px] font-bold uppercase rounded-full tracking-wider ${
-                          orderStatus === "Cancelled"
-                            ? "bg-red-600"
-                            : paymentVerified
-                            ? "bg-teal-600"
-                            : "bg-amber-500"
-                        }`}
-                      >
-                        {orderStatus === "Cancelled"
-                          ? "Voided"
-                          : paymentVerified
-                          ? "Verified"
-                          : paymentStatus}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-xs text-slate-500">Payment Method</span>
-                      <span className="font-mono text-xs font-medium text-slate-700 capitalize">
-                        {paymentMethod}
-                      </span>
-                    </div>
-                    {!paymentVerified && orderStatus !== "Cancelled" && (
-                      <button
-                        type="button"
-                        onClick={handleVerifyPayment}
-                        disabled={verifyLoading}
-                        className="w-full mt-1 py-2 bg-teal-600 text-white text-xs font-bold rounded-xl hover:bg-teal-700 active:scale-95 disabled:opacity-50 transition-all"
-                      >
-                        {verifyLoading ? "Verifying…" : "Verify Payment"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Status Timeline */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                <h3 className="font-bold text-slate-900 text-sm mb-5">Status Tracking Line</h3>
-
-                {timelineLoading && (
-                  <p className="text-xs text-slate-400 text-center py-4">Loading timeline…</p>
-                )}
-
-                {/* API-driven timeline */}
-                {!timelineLoading && hasApiTimeline && (
-                  <div className="relative">
-                    <div className="absolute left-[9px] top-2 bottom-2 w-px bg-slate-200" />
-                    <ul className="space-y-5">
-                      {timelineEvents.map((event, idx) => (
-                        <li key={idx} className="relative pl-8">
-                          <div className="absolute left-0 top-1 w-[18px] h-[18px] rounded-full flex items-center justify-center ring-4 ring-white text-[9px] bg-teal-600 text-white">
-                            ✓
-                          </div>
-                          <p className="text-sm font-bold text-slate-900">
-                            {event.status ?? event.title ?? event.label}
-                          </p>
-                          <p className="text-[11px] mt-0.5 text-slate-400">
-                            {fmtDateTime(event.timestamp ?? event.created_at ?? event.date) ?? event.time ?? ""}
-                          </p>
-                          {event.note && (
-                            <p className="text-[11px] mt-0.5 text-slate-500 italic">{event.note}</p>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Fallback static step-based timeline */}
-                {!timelineLoading && !hasApiTimeline && (
-                  <div className="relative">
-                    <div className="absolute left-[9px] top-2 bottom-2 w-px bg-slate-200" />
-                    <ul className="space-y-5">
-                      {STATIC_TIMELINE_STEPS.map((step) => {
-                        const currentStepIndex = STATIC_TIMELINE_STEPS.findIndex(s => s.status === orderStatus);
-                        const isDone = step.alwaysTrue || (currentStepIndex !== -1 && STATIC_TIMELINE_STEPS.indexOf(step) <= currentStepIndex);
-                        const isActive = orderStatus === step.status;
-                        return (
-                          <li key={step.status} className="relative pl-8">
-                            <div
-                              className={`absolute left-0 top-1 w-[18px] h-[18px] rounded-full flex items-center justify-center ring-4 ring-white text-[9px] ${
-                                isDone ? "bg-teal-600 text-white" : "bg-slate-200 text-slate-400"
-                              }`}
-                            >
-                              {isDone ? "✓" : "○"}
-                            </div>
-                            <p className={`text-sm font-bold ${isDone ? "text-slate-900" : "text-slate-400"}`}>
-                              {step.label}
-                            </p>
-                            <p className={`text-[11px] mt-0.5 ${isActive ? "text-teal-600 font-semibold" : "text-slate-400"}`}>
-                              {isDone ? "Completed" : "Awaiting processing"}
-                            </p>
-                          </li>
-                        );
-                      })}
-
-                      {/* Exception indicators */}
-                      {["Cancelled", "Refunded", "Returned"].includes(orderStatus) && (
-                        <li className="relative pl-8">
-                          <div className="absolute left-0 top-1 w-[18px] h-[18px] rounded-full flex items-center justify-center ring-4 ring-white text-[9px] bg-red-600 text-white">
-                            ✕
-                          </div>
-                          <p className="text-sm font-bold text-red-600 capitalize">
-                            Order {STATUS_CONFIG[orderStatus]?.label || orderStatus}
-                          </p>
-                          <p className="text-[11px] mt-0.5 text-slate-500 font-medium">
-                            Just now · Updated via Management Control
-                          </p>
-                        </li>
-                      )}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Sidebar (Right Column) */}
-          <div className="lg:col-span-4 space-y-6">
-
-            {/* Customer Info */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="font-bold text-slate-900 text-sm">Customer Info</h3>
-                <span className="text-teal-600 text-xs font-bold cursor-pointer hover:underline">View Profile</span>
-              </div>
-              <div className="flex items-center gap-3 mb-4">
-                {order.avatar ? (
-                  <img alt="User profile" src={order.avatar} className="w-11 h-11 rounded-full object-cover shrink-0" />
-                ) : (
-                  <div className="w-11 h-11 rounded-full bg-teal-100 flex items-center justify-center text-teal-700 font-bold text-sm shrink-0">
-                    {order.initials || "??"}
-                  </div>
-                )}
-                <div>
-                  <p className="font-bold text-slate-900 text-sm">{order.name}</p>
-                  <p className="text-slate-400 text-xs">Customer Account</p>
-                </div>
-              </div>
-              <div className="space-y-2.5 pt-4 border-t border-slate-100">
-                <div className="flex items-center gap-2.5 text-sm text-slate-700 truncate">
-                  <span className="text-slate-400 text-base">✉</span>
-                  {order.email}
-                </div>
-                {(details?.customer_phone ?? details?.phone) && (
-                  <div className="flex items-center gap-2.5 text-sm text-slate-700">
-                    <span className="text-slate-400 text-base">📞</span>
-                    {details.customer_phone ?? details.phone}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Shipping & Payment */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5">
-              <h3 className="font-bold text-slate-900 text-sm mb-4">Shipping & Fulfillment</h3>
-              <div className="mb-5">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Delivery Address</p>
-                <div className="p-3 bg-slate-50 rounded-xl text-xs text-slate-700 leading-relaxed border border-slate-100">
-                  {shippingAddress ? (
-                    <>
-                      {shippingAddress.full_name && <p className="font-semibold">{shippingAddress.full_name}</p>}
-                      {shippingAddress.address_line1 && <p>{shippingAddress.address_line1}</p>}
-                      {shippingAddress.address_line2 && <p>{shippingAddress.address_line2}</p>}
-                      <p>
-                        {[shippingAddress.city, shippingAddress.state, shippingAddress.postal_code]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </p>
-                      {shippingAddress.country && <p>{shippingAddress.country}</p>}
-                      {shippingAddress.phone && (
-                        <p className="text-slate-400 mt-1">📞 {shippingAddress.phone}</p>
-                      )}
-                    </>
-                  ) : detailsLoading ? (
-                    <span className="text-slate-400">Loading address…</span>
-                  ) : (
-                    <span className="text-slate-400">No shipping address on record.</span>
-                  )}
-                </div>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Payment Method</p>
-                <div className="flex items-center gap-2.5 px-3 py-2.5 bg-slate-50 rounded-xl border border-slate-100">
-                  <span className="text-teal-600">💳</span>
-                  <span className="text-sm font-bold text-slate-900 capitalize">{paymentMethod}</span>
-                </div>
-              </div>
-            </div>
-
           </div>
         </div>
       </div>
 
-      {/* Update Status Modal */}
+      {/* ── Body ────────────────────────────────────────────────── */}
+      <div className="flex-1 overflow-y-auto p-6 space-y-5">
+
+        {/* ── Status workflow progress ───────────────────────────── */}
+        {orderStatus !== 'Cancelled' && (
+          <div className="bg-white rounded-xl border border-[#e6e8ea] px-6 py-5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-4">Order Progress</p>
+            <div className="flex items-center gap-0">
+              {WORKFLOW.map((step, i) => {
+                const done = i <= currentStepIdx;
+                const current = i === currentStepIdx;
+                const cfg = STATUS_CONFIG[step];
+                return (
+                  <div key={step} className="flex items-center flex-1 last:flex-none">
+                    <div className="flex flex-col items-center gap-1.5">
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-bold border-2 transition-all ${done
+                          ? 'bg-[#166534] border-[#166534] text-white'
+                          : 'bg-white border-[#e6e8ea] text-[#c6c6cd]'
+                        } ${current ? 'ring-4 ring-[#166534]/20 scale-110' : ''}`}>
+                        {done ? '✓' : i + 1}
+                      </div>
+                      <p className={`text-[10px] font-semibold text-center leading-tight whitespace-nowrap ${done ? 'text-[#166534]' : 'text-[#9b9ea4]'}`}>
+                        {step === 'Out for Delivery' ? 'Out for\nDelivery' : step}
+                      </p>
+                    </div>
+                    {i < WORKFLOW.length - 1 && (
+                      <div className={`flex-1 h-0.5 mx-1 mb-5 ${i < currentStepIdx ? 'bg-[#166534]' : 'bg-[#e6e8ea]'}`} />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+          {/* ── Left column (items + address) ─────────────────── */}
+          <div className="lg:col-span-2 space-y-5">
+
+            {/* Items */}
+            <SectionCard icon={BsBoxSeam} title={`Items (${details?.items?.length ?? order.items_count ?? 0})`}>
+              {detailLoading ? <Spinner /> : (
+                items.length === 0
+                  ? <p className="px-5 py-6 text-[13px] text-[#76777d] text-center">No item details available.</p>
+                  : <div className="divide-y divide-[#e6e8ea]">
+                    {items.map((item, i) => (
+                      <div key={item.id ?? i} className="flex items-center gap-4 px-5 py-3.5">
+                        <div className="w-12 h-12 rounded-lg bg-[#f2f4f6] flex items-center justify-center flex-shrink-0 overflow-hidden">
+                          {item.image
+                            ? <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                            : <span className="text-xl">📦</span>}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[13px] font-semibold text-[#191c1e] truncate">
+                            {item.name ?? item.product_name ?? 'Product'}
+                          </p>
+                          {item.sku && <p className="text-[11px] text-[#76777d] mt-0.5">SKU: {item.sku}</p>}
+                          {item.variant && <p className="text-[11px] text-[#76777d]">Variant: {item.variant}</p>}
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <p className="text-[12px] text-[#76777d]">
+                            {item.unit_price_display ? `${item.unit_price_display} x ` : ''}Qty: {item.quantity ?? item.qty ?? 1}
+                          </p>
+                          <p className="text-[13px] font-bold text-[#191c1e]">
+                            {item.line_total_display || (() => {
+                              const raw = item.line_total ?? item.line_subtotal ?? item.price ?? item.unit_price;
+                              return raw ? `${order.currency ?? 'AED'} ${parseFloat(raw).toFixed(2)}` : '—';
+                            })()}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+              )}
+            </SectionCard>
+
+            {/* Delivery address */}
+            <SectionCard icon={BsGeoAlt} title="Delivery Address">
+              {detailLoading ? <Spinner /> : (
+                <div className="p-5">
+                  {shippingAddr ? (
+                    <div className="space-y-1 text-[13px] text-[#45464d]">
+                      {(shippingAddr.full_name || shippingAddr.name) && <p className="font-semibold text-[#191c1e]">{shippingAddr.full_name || shippingAddr.name}</p>}
+                      {(shippingAddr.address_line1 || shippingAddr.address) && <p>{shippingAddr.address_line1 || shippingAddr.address}</p>}
+                      {shippingAddr.address_line2 && <p>{shippingAddr.address_line2}</p>}
+                      {(shippingAddr.city || shippingAddr.state || shippingAddr.postal_code) && (
+                        <p>{[shippingAddr.city, shippingAddr.state, shippingAddr.postal_code].filter(Boolean).join(', ')}</p>
+                      )}
+                      {shippingAddr.country && <p>{shippingAddr.country}</p>}
+                      {shippingAddr.phone && (
+                        <p className="flex items-center gap-1.5 mt-2 text-[#166534] font-medium">
+                          📞 {shippingAddr.phone}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-1 text-[13px] text-[#45464d]">
+                      <p className="font-semibold text-[#191c1e]">{order.name}</p>
+                      <p className="text-[#76777d]">{order.email}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </SectionCard>
+
+            {/* Timeline */}
+            <SectionCard icon={BsClock} title="Order Timeline">
+              {timelineLoading ? <Spinner /> : (
+                <div className="p-5">                  {hasApiTimeline ? (
+                  /* API-provided timeline with actor info */
+                  <div className="relative">
+                    <div className="absolute left-[9px] top-2 bottom-2 w-px bg-[#e6e8ea]" />
+                    <ul className="space-y-5">
+                      {finalTimeline.map((event, i) => {
+                        const actor = event.actor ?? event.changed_by ?? event.performed_by ?? event.admin_name ?? event.user ?? null;
+                        
+                        const isCompleted = event.at != null || (event.state && event.state !== 'skipped') || event.timestamp;
+                        const bgColor = isCompleted ? 'bg-[#166534]' : 'bg-[#e6e8ea]';
+                        const textColor = isCompleted ? 'text-white' : 'text-transparent';
+                        const titleColor = isCompleted ? 'text-[#191c1e]' : 'text-[#9b9ea4]';
+
+                        return (
+                          <li key={i} className="relative pl-7">
+                            <div className={`absolute left-0 top-1 w-[18px] h-[18px] rounded-full ${bgColor} flex items-center justify-center ring-4 ring-white text-[9px] ${textColor}`}>✓</div>
+                            <div className="flex items-start justify-between gap-2 flex-wrap">
+                              <p className={`text-[13px] font-bold ${titleColor}`}>
+                                {event.status ?? event.title ?? event.label ?? event.event_type}
+                              </p>
+                              <p className="text-[11px] text-[#76777d] whitespace-nowrap">
+                                {event.at ? fmtDateTime(event.at) : (event.timestamp || event.created_at || event.date ? fmtDateTime(event.timestamp ?? event.created_at ?? event.date) : 'Awaiting')}
+                              </p>
+                            </div>
+                            {actor && (
+                              <p className="text-[11px] text-[#76777d] mt-0.5 flex items-center gap-1">
+                                <span>👤</span> by <span className="font-semibold text-[#45464d]">{actor}</span>
+                              </p>
+                            )}
+                            {event.note && <p className="text-[11px] text-[#45464d] mt-0.5 italic bg-[#f7f9fb] px-2 py-1 rounded border border-[#e6e8ea]">{event.note}</p>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ) : (
+                  /* Static fallback timeline */
+                  <div className="relative">
+                    <div className="absolute left-[9px] top-2 bottom-2 w-px bg-[#e6e8ea]" />
+                    <ul className="space-y-5">
+                      {WORKFLOW.map((step, i) => {
+                        const done = i <= currentStepIdx;
+                        const active = i === currentStepIdx;
+                        return (
+                          <li key={step} className="relative pl-7">
+                            <div className={`absolute left-0 top-1 w-[18px] h-[18px] rounded-full flex items-center justify-center ring-4 ring-white text-[9px] ${done ? 'bg-[#166534] text-white' : 'bg-[#e6e8ea] text-[#9b9ea4]'}`}>
+                              {done ? '✓' : '○'}
+                            </div>
+                            <p className={`text-[13px] font-bold ${done ? 'text-[#191c1e]' : 'text-[#9b9ea4]'}`}>{step}</p>
+                            <p className={`text-[11px] mt-0.5 ${active ? 'text-[#166534] font-semibold' : 'text-[#76777d]'}`}>
+                              {done ? 'Completed' : 'Awaiting'}
+                            </p>
+                          </li>
+                        );
+                      })}
+                      {orderStatus === 'Cancelled' && (
+                        <li className="relative pl-7">
+                          <div className="absolute left-0 top-1 w-[18px] h-[18px] rounded-full bg-red-500 ring-4 ring-white flex items-center justify-center text-[9px] text-white">✕</div>
+                          <p className="text-[13px] font-bold text-red-600">Cancelled</p>
+                        </li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+                </div>
+              )}
+            </SectionCard>
+
+          </div>
+          <div className="space-y-5">
+
+            {/* Order summary */}
+            <SectionCard icon={MdOutlineInventory2} title="Order Summary">
+              <div className="p-5 space-y-2.5">
+                {[
+                  { label: 'Subtotal', val: order.subtotal },
+                  { 
+                    label: 'Shipping Amount', 
+                    val: (() => {
+                      const charge = details?.delivery_charge || details?.shipping_amount || details?.shipping_fee;
+                      if (charge != null && charge !== '') {
+                        const parsed = parseFloat(charge);
+                        if (!isNaN(parsed)) return `${order.currency ?? 'AED'} ${parsed.toFixed(2)}`;
+                      }
+                      return order.shipping;
+                    })()
+                  },
+                  { label: 'Tax', val: details?.tax_amount != null && details?.tax_amount !== '' ? `${order.currency ?? 'AED'} ${parseFloat(details.tax_amount).toFixed(2)}` : order.tax },
+                ].map(({ label, val }) => (
+                  <div key={label} className="flex justify-between text-[13px] text-[#45464d]">
+                    <span>{label}</span>
+                    <span className="font-mono">{val}</span>
+                  </div>
+                ))}
+                <div className="pt-3 mt-1 border-t border-dashed border-[#e6e8ea] flex justify-between items-center">
+                  <span className="text-[14px] font-bold text-[#191c1e]">Total</span>
+                  <span className="text-[16px] font-black text-[#191c1e] font-mono">{details?.total != null ? `${order.currency ?? 'AED'} ${parseFloat(details.total).toFixed(2)}` : order.total}</span>
+                </div>
+              </div>
+            </SectionCard>
+
+            {/* Payment */}
+            <SectionCard icon={MdOutlinePayment} title="Payment"
+              action={
+                !paymentVerified && orderStatus !== 'Cancelled' ? (
+                  <button onClick={handleVerify} disabled={verifyLoading}
+                    className="text-[11px] font-bold text-white bg-[#166534] px-2.5 py-1 rounded-lg hover:bg-green-800 disabled:opacity-50 transition-colors">
+                    {verifyLoading ? 'Verifying…' : 'Verify'}
+                  </button>
+                ) : null
+              }>
+              <div className="p-5 space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="text-[12px] text-[#76777d]">Method</span>
+                  <span className="text-[13px] font-semibold text-[#191c1e] capitalize">{paymentMethod}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-[12px] text-[#76777d]">Status</span>
+                  <span className={`text-[11px] font-bold px-2.5 py-[3px] rounded-full ${orderStatus === 'Cancelled'
+                      ? 'bg-red-100 text-red-700'
+                      : paymentVerified
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-amber-100 text-amber-700'
+                    }`}>
+                    {orderStatus === 'Cancelled' ? 'Voided' : paymentVerified ? 'Verified' : paymentStatus}
+                  </span>
+                </div>
+              </div>
+            </SectionCard>
+
+            {/* Customer */}
+            <SectionCard icon={BsPerson} title="Customer">
+              <div className="p-5 space-y-2">
+                <p className="text-[14px] font-semibold text-[#191c1e]">{details?.customer?.first_name ? `${details.customer.first_name} ${details.customer.last_name || ''}`.trim() : order.name}</p>
+                <p className="text-[12px] text-[#76777d]">{details?.customer?.email || order.email}</p>
+                {(details?.customer_phone || details?.customer?.phone) && (
+                  <p className="text-[12px] text-[#166534]">📞 {details.customer_phone || details?.customer?.phone}</p>
+                )}
+              </div>
+            </SectionCard>
+
+          </div>
+        </div>
+
+        {/* Status Change History (Full Width) */}
+        {(apiStatusHistory.length > 0 || statusLog.length > 0) && (
+          <SectionCard icon={BsClock} title="Status Change History">
+            <div className="divide-y divide-[#e6e8ea]">
+              {(apiStatusHistory.length > 0 ? apiStatusHistory : statusLog).map((entry, i) => (
+                <div key={i} className="flex items-start gap-3 px-5 py-3">
+                  <div className="w-5 h-5 rounded-full bg-[#e6e8ea] flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <div className="w-2 h-2 rounded-full bg-[#166534]" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="text-[13px] font-semibold text-[#191c1e]">
+                        {entry.message ? (
+                          <span>{entry.message}</span>
+                        ) : (
+                          <>
+                            <span className="text-[#76777d] font-normal">{entry.from}</span>
+                            {' → '}
+                            <span className="text-[#166534]">{entry.to}</span>
+                          </>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-[#76777d] whitespace-nowrap">{entry.changed_at ? fmtDateTime(entry.changed_at) : entry.timestamp}</p>
+                    </div>
+                    <p className="text-[11px] text-[#76777d] mt-0.5 flex items-center gap-1">
+                      <span>👤</span> by <span className="font-semibold text-[#45464d]">{entry.changed_by?.name ?? entry.actor ?? 'System'}</span>
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </SectionCard>
+        )}
+      </div>
+
+      {/* ── Update Status Modal ──────────────────────────────────── */}
       {showModal && (
         <UpdateStatusModal
           currentStatus={orderStatus}
-          orderId={order.order_id ?? order.id}
-          onUpdate={(status) => {
-            setOrderStatus(status);
-            // Notify parent (OrderManagement) so the table row badge updates too
-            if (onStatusChange) onStatusChange(order.order_id, status);
-          }}
+          orderId={order.order_id}
           onClose={() => setShowModal(false)}
+          onUpdated={handleStatusUpdated}
         />
       )}
     </div>

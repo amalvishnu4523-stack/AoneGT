@@ -1,20 +1,33 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
 import { sidebarConfig } from "../../config/sidebarConfig";
+import logo from "../../assets/aone-gt-logo.png";
 
 function Sidebar() {
   return (
-    <aside className="w-64 bg-slate-900 text-white h-screen fixed left-0 top-0">
-      {/* Logo */}
-      <div className="p-6 border-b border-slate-700">
-        <h1 className="text-2xl font-bold">AoneGT</h1>
-        <p className="text-sm text-slate-400">
-          Enterprise Control
-        </p>
+    <aside
+      className="w-64 h-screen fixed left-0 top-0 flex flex-col overflow-hidden"
+      style={{ background: "#ffffff" }}
+    >
+      {/* ── Logo Header ── */}
+      <div
+        className="flex-shrink-0 h-16 mb-[20px] px-5 flex items-center justify-center"
+        style={{
+          background: "#ffffff",
+          borderBottom: "3px solid #2db465",
+        }}
+      >
+        <img
+          src={logo}
+          alt="AoneGT Logo"
+          className="h-11 w-auto object-contain"
+        />
       </div>
 
-      {/* Navigation */}
-      <nav className="mt-6 px-3">
+
+
+      {/* ── Navigation Links ── */}
+      <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-0.5" style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}>
         {sidebarConfig.map((item) => {
           const Icon = item.icon;
 
@@ -22,20 +35,81 @@ function Sidebar() {
             <NavLink
               key={item.name}
               to={item.path}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-4 py-3 rounded-lg mb-2 transition-all ${
-                  isActive
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                }`
-              }
+              end={item.path === "/"}
+              className="block"
             >
-              <Icon size={20} />
-              <span>{item.name}</span>
+              {({ isActive }) => (
+                <div
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 cursor-pointer group"
+                  style={
+                    isActive
+                      ? {
+                        background: "#eaf7ef",
+                        borderLeft: "3px solid #2db465",
+                      }
+                      : {
+                        background: "transparent",
+                        borderLeft: "3px solid transparent",
+                      }
+                  }
+                  onMouseEnter={(e) => {
+                    if (!isActive) {
+                      e.currentTarget.style.background = "#f2fbf6";
+                      e.currentTarget.style.borderLeft = "3px solid #a8dfc0";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isActive) {
+                      e.currentTarget.style.background = "transparent";
+                      e.currentTarget.style.borderLeft = "3px solid transparent";
+                    }
+                  }}
+                >
+                  {/* Icon chip — light mint bg like in image */}
+                  <div
+                    className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-200"
+                    style={
+                      isActive
+                        ? { background: "#c8f0d8" }
+                        : { background: "#e4f5ec" }
+                    }
+                  >
+                    <Icon
+                      size={16}
+                      style={{ color: isActive ? "#1a6b3a" : "#2db465" }}
+                    />
+                  </div>
+
+                  {/* Label */}
+                  <span
+                    className="text-sm font-semibold flex-1 transition-colors duration-200"
+                    style={{
+                      color: isActive ? "#1a4d2e" : "#4a5568",
+                    }}
+                  >
+                    {item.name}
+                  </span>
+
+                  {/* Active chevron */}
+                  {isActive && (
+                    <svg width="14" height="14" viewBox="0 0 12 12" fill="none">
+                      <path
+                        d="M4.5 2.5L7.5 6L4.5 9.5"
+                        stroke="#2db465"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  )}
+                </div>
+              )}
             </NavLink>
           );
         })}
       </nav>
+
+
     </aside>
   );
 }

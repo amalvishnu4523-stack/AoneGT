@@ -1,6 +1,6 @@
 import api from "./api/interceptors";
 import { ENDPOINTS } from "./api/endpoints";
-
+import socketService from "./socketService/socketService";
 
 
 // login function to authenticate user and get tokens
@@ -13,6 +13,12 @@ export const login = async (data) => {
   return response.data;
 };
 
+
+// Fetch the currently authenticated user's details and permissions
+export const fetchMe = async () => {
+  const response = await api.get(ENDPOINTS.AUTH.ME);
+  return response.data;
+};
 
 // OTP verification function to complete login process
 
@@ -34,6 +40,9 @@ export const logout = async () => {
   // Clear tokens from localStorage
   localStorage.removeItem("accessToken");
   localStorage.removeItem("refreshToken");
+
+  // Disconnect socket when logged out
+  socketService.disconnect();
 
   return response.data;
 };

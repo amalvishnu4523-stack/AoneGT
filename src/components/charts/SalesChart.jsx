@@ -1,11 +1,11 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { getDashboardCharts } from '../../services/dashboardChartService';
 
 const COLORS = {
-  teal:         '#006D5B',
+  teal: '#006D5B',
   'dark-slate': '#374151',
-  'medium-grey':'#9CA3AF',
+  'medium-grey': '#9CA3AF',
   'light-grey': '#D1D5DB',
 };
 
@@ -25,27 +25,31 @@ const mapChartData = (salesTrend = []) =>
     }
 
     return {
-      id:        `day-${dayNumber}`,
-      dayName:   item.date,                        // "2026-06-04"
-      orders:    item.orders,
-      revenue:   parseFloat(item.revenue || 0),
+      id: `day-${dayNumber}`,
+      dayName: item.date,                        // "2026-06-04"
+      orders: item.orders,
+      revenue: parseFloat(item.revenue || 0),
       weekLabel,
       colorType,
     };
   });
 
 const PERIOD_OPTIONS = [
-  { label: 'Last 7 Days',  value: '7days'   },
-  { label: 'Last 30 Days', value: '30days'  },
-  { label: 'Last 90 Days', value: '90days'  },
+  { label: 'Last 7 Days', value: '7days' },
+  { label: 'Last 30 Days', value: '30days' },
+  { label: 'Last 90 Days', value: '90days' },
 ];
 
 const SalesPerformanceChart = () => {
-  const [chartData, setChartData]   = useState([]);
-  const [loading, setLoading]       = useState(true);
-  const [error, setError]           = useState(null);
-  const [period, setPeriod]         = useState('30days');
+  const [chartData, setChartData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [period, setPeriod] = useState('30days');
   const [showDropdown, setShowDropdown] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  // Defer chart render until after first browser paint so container has real dimensions
+  useEffect(() => { setMounted(true); }, []);
 
   const fetchChartData = useCallback(async () => {
     try {
@@ -68,74 +72,33 @@ const SalesPerformanceChart = () => {
   const selectedLabel = PERIOD_OPTIONS.find(o => o.value === period)?.label ?? 'Last 30 Days';
 
   return (
-    <div style={{
-      width: '100%',
-      backgroundColor: '#ffffff',
-      padding: '24px',
-      borderRadius: '8px',
-      fontFamily: 'sans-serif',
-    }}>
+    <div className="w-full font-sans">
       {/* Header Row */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: '24px',
-      }}>
-        <h2 style={{ fontSize: '18px', fontWeight: '600', color: '#111827', margin: 0 }}>
-          Sales Performance
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-0 mb-4 sm:mb-6">
+        <h2 className="text-base sm:text-lg font-semibold text-slate-800 m-0">
+          Sales Trend
         </h2>
 
         {/* Period selector */}
-        <div style={{ position: 'relative' }}>
+        <div className="relative self-start sm:self-auto z-20">
           <button
             onClick={() => setShowDropdown(prev => !prev)}
-            style={{
-              padding: '6px 12px',
-              fontSize: '12px',
-              border: '1px solid #E5E7EB',
-              borderRadius: '6px',
-              backgroundColor: '#ffffff',
-              color: '#374151',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-            }}
+            className="px-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg bg-white text-slate-700 cursor-pointer flex items-center gap-1.5 hover:bg-slate-50 transition-colors shadow-sm"
           >
             {selectedLabel}
-            <span style={{ fontSize: '10px' }}>▾</span>
+            <span className="text-[10px]">▾</span>
           </button>
 
           {showDropdown && (
-            <div style={{
-              position: 'absolute',
-              right: 0,
-              top: '110%',
-              background: '#fff',
-              border: '1px solid #E5E7EB',
-              borderRadius: '6px',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-              zIndex: 10,
-              minWidth: '140px',
-              overflow: 'hidden',
-            }}>
+            <div className="absolute left-0 sm:left-auto sm:right-0 top-[110%] bg-white border border-slate-200 rounded-lg shadow-lg min-w-[140px] overflow-hidden">
               {PERIOD_OPTIONS.map(opt => (
                 <button
                   key={opt.value}
                   onClick={() => { setPeriod(opt.value); setShowDropdown(false); }}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '8px 14px',
-                    fontSize: '12px',
-                    border: 'none',
-                    background: period === opt.value ? '#F3F4F6' : '#fff',
-                    color: period === opt.value ? '#006D5B' : '#374151',
-                    fontWeight: period === opt.value ? '600' : '400',
-                    cursor: 'pointer',
-                  }}
+                  className={`block w-full text-left px-3.5 py-2 text-xs sm:text-sm border-none cursor-pointer transition-colors ${period === opt.value
+                    ? 'bg-slate-100 text-[#006D5B] font-semibold'
+                    : 'bg-white text-slate-700 font-normal hover:bg-slate-50'
+                    }`}
                 >
                   {opt.label}
                 </button>
@@ -146,38 +109,25 @@ const SalesPerformanceChart = () => {
       </div>
 
       {/* Chart area */}
-      <div style={{ width: '100%', height: 212 }}>
+      <div className="w-full" style={{ minHeight: 200, height: 'clamp(200px, 30vw, 300px)' }}>
         {loading ? (
-          <div style={{
-            height: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#9CA3AF',
-            fontSize: '13px',
-          }}>
+          <div className="h-full flex items-center justify-center text-slate-400 text-sm">
             Loading chart…
           </div>
         ) : error ? (
-          <div style={{
-            height: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#EF4444',
-            fontSize: '13px',
-            gap: '8px',
-          }}>
+          <div className="h-full flex items-center justify-center text-red-500 text-sm gap-2">
             {error}
             <button
               onClick={fetchChartData}
-              style={{ color: '#006D5B', background: 'none', border: 'none', cursor: 'pointer', fontSize: '13px', textDecoration: 'underline' }}
+              className="text-[#006D5B] bg-transparent border-none cursor-pointer text-sm underline hover:text-[#005043]"
             >
               Retry
             </button>
           </div>
+        ) : !mounted ? (
+          <div className="h-full" />
         ) : (
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" aspect={4}>
             <BarChart
               data={chartData}
               barCategoryGap="25%"
@@ -210,7 +160,7 @@ const SalesPerformanceChart = () => {
                     'Sales',
                   ];
                 }}
-                contentStyle={{ borderRadius: '6px', fontSize: '12px' }}
+                contentStyle={{ borderRadius: '8px', fontSize: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
               />
 
               <Bar dataKey="orders" radius={[2, 2, 0, 0]}>
