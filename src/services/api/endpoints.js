@@ -18,8 +18,13 @@ export const ENDPOINTS = {
     DETAILS: (id) => `/api/admin/orders/?id=${id}`,
     STATUS_UPDATE: (id) => `/api/admin/orders/status/?id=${id}`,
     TIMELINE: (id) => `/api/admin/orders/timeline/?id=${id}`,
-    INVOICE: (id) => `/api/admin/orders/create-invoice/?id=${id}`,
     VERIFY_PAYMENT: (id) => `/api/admin/orders/verify-payment/?id=${id}`,
+    PAY_ON_DELIVERY: ({ paymentMethod = '', search = '', page = 1, pageSize = 20 } = {}) => {
+      const pm = paymentMethod ? `&payment_method=${paymentMethod}` : '';
+      const s = search ? `&search=${encodeURIComponent(search)}` : '';
+      return `api/admin/orders/pay-on-delivery/?page=${page}&page_size=${pageSize}${pm}${s}`;
+    },
+    COLLECT_COD: (id) => `api/admin/orders/collect-cod/?id=${id}`,
   },
 
   CUSTOMERS: {
@@ -43,7 +48,7 @@ export const ENDPOINTS = {
     LIST: ({ search = '', is_active = '', page = 1, pageSize = 10 } = {}) =>
       `/api/admin/stores/?search=${encodeURIComponent(search)}&is_active=${is_active}&page=${page}&page_size=${pageSize}`,
     DETAILS: (id) => `/api/admin/stores/${id}/`,
-    VISIBILITY: (id) => `/api/admin/stores/${id}/visibility/`,
+    VISIBILITY: (id) => `/api/admin/stores/visibility/?store_id=${id}`,
     REORDER: "/api/admin/stores/reorder/",
   },
 
@@ -72,8 +77,8 @@ export const ENDPOINTS = {
   USERS: {
     LIST: "/api/admin/users/",
     CREATE: "/api/admin/users/",
-    DETAILS: (id) => `/api/admin/users/?id=${id}`,
-    UPDATE: (id) => `/api/admin/users/?id=${id}`,
+    DETAILS: (id) => `/api/admin/users/${id}/`,
+    UPDATE: (id) => `/api/admin/users/${id}/`,
     DEACTIVATE: (id) => `/api/admin/users/deactivate/?id=${id}`,
     REACTIVATE: (id) => `/api/admin/users/reactivate/?id=${id}`,
   },
@@ -128,6 +133,13 @@ export const ENDPOINTS = {
     // GET  /api/admin/super-coins/settings/         — coin configuration/settings
     // PATCH/PUT /api/admin/super-coins/settings/    — update settings 
     SETTINGS: "api/admin/super-coins/settings/",
+  },
+
+  ZOHO_BOOKS: {
+    WITH_BOOKS_CONFIG: "/api/admin/stores/with-books-config/",
+    WITHOUT_BOOKS_CONFIG: "/api/admin/stores/without-books-config/",
+    CONFIG: "/api/admin/zoho-books-config/",
+    CONFIG_BY_STORE: (storeId) => `/api/admin/zoho-books-config/?store_id=${storeId}`,
   },
 
 };

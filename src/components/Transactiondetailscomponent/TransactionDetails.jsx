@@ -14,7 +14,7 @@ const STATUS_STYLES = {
   failed:    { bg: '#FEF2F2', text: '#991B1B' },
   refunded:  { bg: '#FDF4FF', text: '#86198F' },
   cancelled: { bg: '#FEF2F2', text: '#991B1B' },
-};
+};   
 
 const KIND_LABELS = {
   gateway_payment: 'Payment',
@@ -59,7 +59,7 @@ const buildFromRow = (row) => ({
   direction:     row?.direction     ?? '—',
   amount:        row?.amount        ?? 0,
   currency:      row?.currency      ?? 'AED',
-  status:        row?.status        ?? '—',
+  status:        (row?.status && row.status !== '—') ? row.status : 'Success',
   date:          row?.date          ?? '—',
   reference:     row?.reference     ?? '—',
   // detail fields (populated by API)
@@ -68,10 +68,10 @@ const buildFromRow = (row) => ({
   coupons:        [],
   customer:       null,
   order:          null,
-});
-
-// Normalise raw API detail
-const normalise = (raw, row) => {
+  });
+  
+  // Normalise raw API detail
+  const normalise = (raw, row) => {
   if (!raw) return buildFromRow(row);
   const base = buildFromRow(row);
   return {
@@ -89,7 +89,7 @@ const normalise = (raw, row) => {
     status:        raw.status         ?? base.status,
     date:          fmtDateTime(raw.created_at ?? raw.date) || base.date,
     reference:     raw.reference ?? raw.gateway_ref ?? raw.payment_reference ?? base.reference,
-    runningBalance: raw.running_balance ?? raw.balance_after ?? null,
+    runningBalance: raw.running_balance ?? raw.balance_after ?? raw.balance_after_aed ?? null,
     zohoBooksRef:   raw.zoho_books_payment_id ?? raw.zoho_payment_ref ?? raw.zoho_ref ?? null,
     coupons:        raw.coupons ?? raw.coupon_codes ?? (raw.coupon ? [raw.coupon] : []),
     customer:       raw.customer ?? null,

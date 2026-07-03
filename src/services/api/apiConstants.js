@@ -1,4 +1,4 @@
-export const API_TIMEOUT = 10000;
+export const API_TIMEOUT = 50000;
 
 export const STATUS_CODES = {
   SUCCESS: 200,

@@ -40,6 +40,7 @@ export const logout = async () => {
   // Clear tokens from localStorage
   localStorage.removeItem("accessToken");
   localStorage.removeItem("refreshToken");
+  localStorage.removeItem("user");
 
   // Disconnect socket when logged out
   socketService.disconnect();

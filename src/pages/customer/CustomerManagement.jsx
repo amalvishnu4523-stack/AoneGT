@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { HiOutlineSearch } from 'react-icons/hi';
+import { MdOutlineKeyboardArrowRight, MdOutlineKeyboardArrowLeft } from 'react-icons/md';
 import CustomerDetails from '../../components/customerdetailcomponent/CustomerDetails';
 import { getCustomers, updateCustomerStatus } from '../../services/customerService';
 import useDashboardSocket from '../../services/socketService/useDashboardSocket';
@@ -51,6 +52,8 @@ export default function CustomerManagement() {
   const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagination, setPagination] = useState({ pageSize: 10, total: 0, totalPages: 1 });
 
   // Drawer
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -68,9 +71,19 @@ export default function CustomerManagement() {
     try {
       setLoading(true);
       setError(null);
-      const data = await getCustomers({ search: debouncedSearch });
-      const results = data?.results ?? data ?? [];
+      const data = await getCustomers({
+        search: debouncedSearch,
+        page: currentPage,
+        pageSize: 10
+      });
+      const results = data?.results ?? (Array.isArray(data) ? data : []);
+      const total = data?.count ?? results.length;
       setCustomers(results.map(mapCustomer));
+      setPagination({
+        pageSize: 10,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / 10)),
+      });
     } catch (err) {
       console.error('[CustomerManagement] fetch failed:');
       console.error('  status:', err?.response?.status);
@@ -80,9 +93,16 @@ export default function CustomerManagement() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch]);
+  }, [debouncedSearch, currentPage]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
+
+  // Reset page when search query changes
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCurrentPage(1);
+  }, [debouncedSearch]);
 
   // ── WebSocket: re-fetch customers when backend signals list is stale ────────
   const handleSocketMessage = useCallback((data) => {
@@ -126,15 +146,18 @@ export default function CustomerManagement() {
 
       {/* ── Search bar ───────────────────────────────────────────── */}
       <div className="mb-4 flex-shrink-0 w-full sm:max-w-md relative">
-          <HiOutlineSearch
-            size={15}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#76777d] pointer-events-none"
-          />
+        <HiOutlineSearch
+          size={15}
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#76777d] pointer-events-none"
+        />
           <input
             type="text"
             placeholder="Search by name, email or phone…"
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={e => {
+              setSearch(e.target.value);
+              setCurrentPage(1);
+            }}
             className="w-full pl-9 pr-4 py-2.5 bg-white border border-[#c6c6cd] rounded-xl text-[14px] placeholder-[#9b9ea4] outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all shadow-sm"
           />
       </div>
@@ -156,95 +179,124 @@ export default function CustomerManagement() {
             {/* Rows Container */}
             <div className="flex-1 flex flex-col divide-y divide-[#e6e8ea]">
 
-          {/* Loading */}
-          {loading && (
-            <div className="flex flex-col items-center justify-center py-16 text-[#76777d]">
-              <div className="w-6 h-6 border-2 border-[#2db465] border-t-transparent rounded-full animate-spin mb-3" />
-              <p className="text-[14px]">Loading customers…</p>
-            </div>
-          )}
+              {/* Loading */}
+              {loading && (
+                <div className="flex flex-col items-center justify-center py-16 text-[#76777d]">
+                  <div className="w-6 h-6 border-2 border-[#2db465] border-t-transparent rounded-full animate-spin mb-3" />
+                  <p className="text-[14px]">Loading customers…</p>
+                </div>
+              )}
 
-          {/* Error */}
-          {!loading && error && (
-            <div className="flex flex-col items-center justify-center py-16">
-              <p className="text-[14px] text-red-500 mb-2">{error}</p>
-              <button
-                onClick={fetchCustomers}
-                className="text-[13px] text-[#2db465] font-semibold underline underline-offset-2"
-              >
-                Retry
-              </button>
-            </div>
-          )}
+              {/* Error */}
+              {!loading && error && (
+                <div className="flex flex-col items-center justify-center py-16">
+                  <p className="text-[14px] text-red-500 mb-2">{error}</p>
+                  <button
+                    onClick={fetchCustomers}
+                    className="text-[13px] text-[#2db465] font-semibold underline underline-offset-2"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
 
-          {/* Empty */}
-          {!loading && !error && customers.length === 0 && (
-            <div className="flex flex-col items-center justify-center py-16 text-[#76777d]">
-              <HiOutlineSearch size={32} className="mb-2 text-[#c6c6cd]" />
-              <p className="text-[14px] font-medium">No customers found.</p>
-              <p className="text-[12px] mt-1 text-[#9b9ea4]">
-                Try a different name, email, or phone number.
-              </p>
-            </div>
-          )}
+              {/* Empty */}
+              {!loading && !error && customers.length === 0 && (
+                <div className="flex flex-col items-center justify-center py-16 text-[#76777d]">
+                  <HiOutlineSearch size={32} className="mb-2 text-[#c6c6cd]" />
+                  <p className="text-[14px] font-medium">No customers found.</p>
+                  <p className="text-[12px] mt-1 text-[#9b9ea4]">
+                    Try a different name, email, or phone number.
+                  </p>
+                </div>
+              )}
 
-          {/* Data rows */}
-          {!loading && !error && customers.map((c, idx) => (
-            <div
-              key={c.id}
-              onClick={() => openDrawer(c, idx)}
-              className="grid grid-cols-[2.5fr_2fr_1.5fr_1.2fr_1fr] items-center px-6 py-3.5 hover:bg-[#f2fbf6] transition-colors cursor-pointer group"
-            >
-              {/* Customer — avatar + name + id + status dot */}
-              <div className="flex items-center gap-3 min-w-0">
+              {/* Data rows */}
+              {!loading && !error && customers.map((c, idx) => (
                 <div
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-[13px] font-bold text-white flex-shrink-0"
-                  style={{ backgroundColor: c.avatarColor }}
+                  key={c.id}
+                  onClick={() => openDrawer(c, idx)}
+                  className="grid grid-cols-[2.5fr_2fr_1.5fr_1.2fr_1fr] items-center px-6 py-3.5 hover:bg-[#f2fbf6] transition-colors cursor-pointer group"
                 >
-                  {getInitials(c.name)}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-[14px] font-semibold text-[#191c1e] truncate group-hover:text-[#2db465] transition-colors">
-                      {c.name}
-                    </p>
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${c.active ? 'bg-[#22c55e]' : 'bg-[#c6c6cd]'
-                        }`}
-                    />
+                  {/* Customer — avatar + name + id + status dot */}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-[13px] font-bold text-white flex-shrink-0"
+                      style={{ backgroundColor: c.avatarColor }}
+                    >
+                      {getInitials(c.name)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-[14px] font-semibold text-[#191c1e] truncate group-hover:text-[#2db465] transition-colors">
+                          {c.name}
+                        </p>
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${c.active ? 'bg-[#22c55e]' : 'bg-[#c6c6cd]'
+                            }`}
+                        />
+                      </div>
+                      <p className="text-[11px] text-[#76777d] font-mono">#{c.displayId}</p>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-[#76777d] font-mono">#{c.displayId}</p>
+
+                  {/* Email */}
+                  <p className="text-[13px] text-[#45464d] truncate pr-4">{c.email}</p>
+
+                  {/* Phone */}
+                  <p className="text-[13px] text-[#45464d] font-mono">{c.phone}</p>
+
+                  {/* Registered on */}
+                  <p className="text-[13px] text-[#45464d]">{c.registeredOn}</p>
+
+                  {/* Orders count */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[14px] font-semibold text-[#191c1e]">{c.orders}</span>
+                    <span className="text-[11px] text-[#9b9ea4]">orders</span>
+                  </div>
                 </div>
-              </div>
-
-              {/* Email */}
-              <p className="text-[13px] text-[#45464d] truncate pr-4">{c.email}</p>
-
-              {/* Phone */}
-              <p className="text-[13px] text-[#45464d] font-mono">{c.phone}</p>
-
-              {/* Registered on */}
-              <p className="text-[13px] text-[#45464d]">{c.registeredOn}</p>
-
-              {/* Orders count */}
-              <div className="flex items-center gap-1.5">
-                <span className="text-[14px] font-semibold text-[#191c1e]">{c.orders}</span>
-                <span className="text-[11px] text-[#9b9ea4]">orders</span>
-              </div>
-            </div>
-            ))}
+              ))}
             </div>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-6 py-3 bg-[#eaf7ef] border-t border-[#c6c6cd] flex-shrink-0">
+        <div className="px-4 sm:px-6 py-3 bg-[#eaf7ef] border-t border-[#c6c6cd] flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-0 flex-shrink-0">
           <p className="text-[13px] text-[#76777d] text-center sm:text-left">
-            {loading
-              ? 'Loading…'
-              : <>Showing <span className="font-semibold text-[#191c1e]">{customers.length}</span> customers</>
-            }
+            {loading ? 'Loading…' : (
+              <>
+                Showing{' '}
+                <span className="font-semibold text-[#191c1e]">
+                  {customers.length === 0 ? 0 : (currentPage - 1) * pagination.pageSize + 1}–{Math.min(currentPage * pagination.pageSize, pagination.total)}
+                </span>{' '}
+                of <span className="font-semibold text-[#191c1e]">{pagination.total}</span> customers
+              </>
+            )}
           </p>
+          {pagination.totalPages > 1 && (
+            <div className="flex flex-wrap justify-center items-center gap-1">
+              <button
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#e6e8ea] disabled:opacity-40 text-[#76777d] transition-colors cursor-pointer"
+              >
+                <MdOutlineKeyboardArrowLeft size={20} />
+              </button>
+              {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map(p => (
+                <button key={p} onClick={() => setCurrentPage(p)}
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center text-[13px] font-semibold transition-colors ${p === currentPage ? 'bg-[#1a4d2e] text-white' : 'hover:bg-[#e6e8ea] text-[#191c1e] cursor-pointer'}`}>
+                  {p}
+                </button>
+              ))}
+              <button
+                disabled={currentPage === pagination.totalPages}
+                onClick={() => setCurrentPage(p => Math.min(p + 1, pagination.totalPages))}
+                className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[#e6e8ea] disabled:opacity-40 text-[#76777d] transition-colors cursor-pointer"
+              >
+                <MdOutlineKeyboardArrowRight size={20} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

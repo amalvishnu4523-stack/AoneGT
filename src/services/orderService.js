@@ -70,15 +70,20 @@ export const getOrdersByDateRange = async (dateFrom, dateTo, extraParams = {}) =
   });
   return response.data;
 };
-
-// ── POST /api/admin/orders/56/invoice/
-export const getOrderInvoice = async (orderId) => {
-  const response = await api.post(ENDPOINTS.ORDERS.INVOICE(orderId));
-  return response.data;
-};
-
 // ── POST /api/admin/orders/56/verify-payment/
 export const verifyPayment = async (orderId, payload) => {
   const response = await api.post(ENDPOINTS.ORDERS.VERIFY_PAYMENT(orderId), payload);
+  return response.data;
+};
+
+// ── GET /api/admin/orders/pay-on-delivery/
+export const getPayOnDeliveryOrders = async ({ paymentMethod = '', search = '', page = 1, pageSize = 20 } = {}) => {
+  const response = await api.get(ENDPOINTS.ORDERS.PAY_ON_DELIVERY({ paymentMethod, search, page, pageSize }));
+  return response.data;
+};
+
+// ── POST /api/admin/orders/collect-cod/
+export const collectCodPayment = async (orderId) => {
+  const response = await api.post(ENDPOINTS.ORDERS.COLLECT_COD(orderId), {});
   return response.data;
 };

@@ -8,7 +8,8 @@ import {
   Aperture,
   CreditCard,
   Truck,
-  Coins
+  Coins,
+  NotebookPen
 } from "lucide-react";
 
 export const sidebarConfig = [
@@ -21,6 +22,11 @@ export const sidebarConfig = [
     name: "Orders",
     icon: ShoppingCart,
     path: "/ordermanagement",
+  },
+  {
+    name: "Collect Cash",
+    icon: Coins,
+    path: "/collect-cash",
   },
   {
     name: "Customers",
@@ -61,6 +67,12 @@ export const sidebarConfig = [
     name: "Supercoins",
     icon: Coins,
     path: "/supercoinsManagement",
+  },
+
+   {
+    name: "Journal",
+    icon: NotebookPen,
+    path: "/journal-config",
   },
 
 

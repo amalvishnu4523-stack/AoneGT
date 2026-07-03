@@ -2,14 +2,14 @@ import { useState, useEffect } from 'react';
 import { IoClose } from 'react-icons/io5';
 import { MdOutlineCheckCircle, MdOutlineLocalShipping, MdOutlineInventory2, MdOutlinePayment } from 'react-icons/md';
 import { BsBoxSeam, BsClock, BsGeoAlt, BsPerson } from 'react-icons/bs';
-import { HiOutlineDocumentText } from 'react-icons/hi';
 import {
   getOrderDetails,
   getOrderTimeline,
   updateOrderStatus,
-  getOrderInvoice,
   verifyPayment,
 } from '../../services/orderService';
+import { getUserRole } from '../../utils/getUserRole';
+import { getDisplayName } from '../../utils/getDisplayName';
 
 // ── Status config ─────────────────────────────────────────────────────────────
 const STATUS_CONFIG = {
@@ -38,6 +38,45 @@ const fmtDateTime = (iso) => {
   const date = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
   const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
   return `${date} · ${time}`;
+};
+
+const formatUserDisplayName = (user) => {
+  if (!user) return null;
+
+  if (user.name && !user.first_name && !user.last_name && !user.email && !user.role) {
+    return user.name;
+  }
+
+  const name = getDisplayName(user);
+  const role = getUserRole(user);
+
+  if (!name || name === 'User') {
+    return role;
+  }
+  if (name.toLowerCase() === role.toLowerCase()) {
+    return role;
+  }
+  return `${name} (${role})`;
+};
+
+const getUpdaterRoleOrName = (entry) => {
+  if (entry.changed_by) {
+    return formatUserDisplayName(entry.changed_by);
+  }
+  if (entry.actor) {
+    return entry.actor;
+  }
+  return 'System';
+};
+
+const getEventActorDisplay = (event) => {
+  const actorObj = event.changed_by ?? event.performed_by ?? event.user ?? null;
+  if (actorObj && typeof actorObj === 'object') {
+    return formatUserDisplayName(actorObj);
+  }
+  const actorStr = event.actor ?? event.admin_name ?? (typeof actorObj === 'string' ? actorObj : null);
+  if (actorStr) return actorStr;
+  return null;
 };
 
 // ── Tiny shared components ────────────────────────────────────────────────────
@@ -176,6 +215,103 @@ function UpdateStatusModal({ currentStatus, orderId, onClose, onUpdated }) {
   );
 }
 
+// ── Verify Payment Modal (for digital payments) ───────────────────────────────────
+function VerifyPaymentModal({ order, onClose, onVerified }) {
+  const [amount, setAmount] = useState(order?.total != null ? parseFloat(order.total).toFixed(2) : "");
+  const [gatewayRef, setGatewayRef] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState(null);
+
+  const handleSave = async () => {
+    if (!amount.trim()) {
+      setErr("Amount is required");
+      return;
+    }
+    if (!gatewayRef.trim()) {
+      setErr("Gateway reference is required");
+      return;
+    }
+    setLoading(true);
+    setErr(null);
+    try {
+      await verifyPayment(order.order_id, {
+        amount: amount.trim(),
+        gateway_reference: gatewayRef.trim(),
+      });
+      onVerified();
+      onClose();
+    } catch (e) {
+      const errorData = e?.response?.data;
+      setErr(
+        errorData
+          ? (typeof errorData === 'object' ? errorData.message || errorData.detail || JSON.stringify(errorData) : String(errorData))
+          : 'Failed to verify payment.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden" style={{ fontFamily: 'Inter, sans-serif' }}>
+        {/* Header */}
+        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 className="text-[15px] font-bold text-[#191c1e]">Verify Payment</h3>
+            <p className="text-[11px] text-[#76777d] mt-0.5 font-mono">Order #{order.order_id}</p>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400">
+            <IoClose size={18} />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 space-y-4">
+          {err && <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 text-[12px] text-red-700">{err}</div>}
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1.5 block">Amount ({order?.currency || 'AED'})</label>
+            <input
+              type="text"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="e.g. 731.85"
+              className="w-full rounded-xl text-[14px] py-2.5 px-3 outline-none bg-slate-50 border border-[#c6c6cd] focus:border-green-700 transition-all font-mono"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1.5 block">Gateway Reference</label>
+            <input
+              type="text"
+              value={gatewayRef}
+              onChange={(e) => setGatewayRef(e.target.value)}
+              placeholder="e.g. TXN-TEST-001"
+              className="w-full rounded-xl text-[14px] py-2.5 px-3 outline-none bg-slate-50 border border-[#c6c6cd] focus:border-green-700 transition-all font-mono"
+              required
+            />
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-2">
+          <button onClick={onClose}
+            className="px-4 py-2 border border-slate-200 text-slate-700 text-[13px] font-semibold rounded-xl hover:bg-slate-50">
+            Cancel
+          </button>
+          <button onClick={handleSave} disabled={loading}
+            className="px-5 py-2 bg-[#166534] text-white text-[13px] font-bold rounded-xl hover:bg-green-800 disabled:opacity-50 transition-colors">
+            {loading ? 'Verifying…' : 'Verify'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 export default function OrderDetail({ order, onClose, onStatusChange }) {
   const [orderStatus, setOrderStatus] = useState(order?.status || 'Pending');
@@ -191,12 +327,17 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
   const [timeline, setTimeline] = useState([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
 
-  // Invoice / payment
-  const [invoiceLoading, setInvoiceLoading] = useState(false);
+  // Payment
   const [verifyLoading, setVerifyLoading] = useState(false);
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [paymentVerified, setPaymentVerified] = useState(
     order?.payment_status === 'Verified' || order?.payment_status === 'paid'
   );
+
+  const paymentMethod = details?.payment_method ?? order?.payment_method ?? '—';
+  const isCOD = String(paymentMethod).toLowerCase() === 'cod' ||
+    String(paymentMethod).toLowerCase().includes('cash') ||
+    String(paymentMethod).toLowerCase().includes('delivery');
 
   // Sync when order prop changes
   useEffect(() => {
@@ -230,47 +371,43 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
       .finally(() => setTimelineLoading(false));
   }, [order?.order_id]);
 
-  // Invoice
-  const handleInvoice = async () => {
-    if (!order?.order_id) return;
-    setInvoiceLoading(true);
-    try {
-      const data = await getOrderInvoice(order.order_id);
-      if (data?.invoice_url) window.open(data.invoice_url, '_blank');
-      else if (data instanceof Blob) {
-        const url = URL.createObjectURL(data);
-        const a = document.createElement('a');
-        a.href = url; a.download = `invoice-${order.id}.pdf`; a.click();
-        URL.revokeObjectURL(url);
-      }
-    } catch (e) { 
-      const errorMsg = e?.response?.data?.message || 'Could not generate invoice.';
-      alert(errorMsg);
-      console.error('Invoice error:', e?.response?.data || e);
-    }
-    finally { setInvoiceLoading(false); }
-  };
-
-  // Payment verify
+  // Payment verify / Cash collection
   const handleVerify = async () => {
     if (!order?.order_id) return;
-    setVerifyLoading(true);
-    try {
-      await verifyPayment(order.order_id, { verified: true });
-      setPaymentVerified(true);
-    } catch (e) { alert(e?.response?.data?.detail ?? 'Payment verification failed.'); }
-    finally { setVerifyLoading(false); }
+
+    if (isCOD) {
+      // Cash on delivery orders use the collect-cash endpoint (no modal needed)
+      setVerifyLoading(true);
+      try {
+        await collectCash(order.order_id);
+        setPaymentVerified(true);
+      } catch (e) {
+        const errorData = e?.response?.data;
+        console.error('Payment verification error:', errorData);
+        const errorMsg = errorData
+          ? (typeof errorData === 'object' ? errorData.message || errorData.detail || JSON.stringify(errorData) : String(errorData))
+          : (e.message || 'Payment verification failed.');
+        alert(`Payment verification failed: ${errorMsg}`);
+      } finally {
+        setVerifyLoading(false);
+      }
+    } else {
+      // Digital payment orders open the VerifyPaymentModal to collect amount and gateway_reference
+      setShowVerifyModal(true);
+    }
   };
 
   // Status updated
   const handleStatusUpdated = (newStatus) => {
+    const user = JSON.parse(localStorage.getItem("user") || "null");
+    const role = getUserRole(user);
     const entry = {
       from: orderStatus,
       to: newStatus,
       timestamp: fmtDateTime(new Date().toISOString()),
-      actor: 'Admin',
+      actor: role,
       changed_at: new Date().toISOString(),
-      changed_by: { name: 'Admin' },
+      changed_by: user || { name: role },
       message: `Status manually updated to ${newStatus}.`,
     };
     setStatusLog(prev => [entry, ...prev]);
@@ -283,13 +420,12 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
 
   const items = details?.items ?? order?.items ?? [];
   const shippingAddr = details?.delivery_address ?? details?.shipping_address ?? details?.address ?? null;
-  const paymentMethod = details?.payment_method ?? order?.payment_method ?? '—';
   const paymentStatus = details?.payment_status ?? order?.payment_status ?? '—';
-  
+
   const apiSteps = details?.tracking_status?.tracking?.steps ?? [];
   const finalTimeline = timeline.length > 0 ? timeline : apiSteps;
   const hasApiTimeline = finalTimeline.length > 0;
-  
+
   const currentStepIdx = WORKFLOW.indexOf(orderStatus);
 
   return (
@@ -308,12 +444,6 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
             </p>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
-            {/* Invoice */}
-            <button onClick={handleInvoice} disabled={invoiceLoading}
-              className="flex items-center gap-2 px-3.5 py-2 border border-[#c6c6cd] bg-white text-[#191c1e] text-[13px] font-bold rounded-xl hover:-translate-y-0.5 hover:shadow-md hover:bg-slate-50 disabled:opacity-50 transition-all duration-300">
-              <HiOutlineDocumentText size={16} />
-              {invoiceLoading ? 'Generating…' : 'Invoice'}
-            </button>
             {/* Update Status */}
             {orderStatus !== 'Delivered' && orderStatus !== 'Cancelled' && (
               <button onClick={() => setShowModal(true)}
@@ -347,8 +477,8 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
                   <div key={step} className="flex items-center flex-1 last:flex-none">
                     <div className="flex flex-col items-center gap-1.5">
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-bold border-2 transition-all ${done
-                          ? 'bg-[#166534] border-[#166534] text-white'
-                          : 'bg-white border-[#e6e8ea] text-[#c6c6cd]'
+                        ? 'bg-[#166534] border-[#166534] text-white'
+                        : 'bg-white border-[#e6e8ea] text-[#c6c6cd]'
                         } ${current ? 'ring-4 ring-[#166534]/20 scale-110' : ''}`}>
                         {done ? '✓' : i + 1}
                       </div>
@@ -446,8 +576,8 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
                     <div className="absolute left-[9px] top-2 bottom-2 w-px bg-[#e6e8ea]" />
                     <ul className="space-y-5">
                       {finalTimeline.map((event, i) => {
-                        const actor = event.actor ?? event.changed_by ?? event.performed_by ?? event.admin_name ?? event.user ?? null;
-                        
+                        const actor = getEventActorDisplay(event);
+
                         const isCompleted = event.at != null || (event.state && event.state !== 'skipped') || event.timestamp;
                         const bgColor = isCompleted ? 'bg-[#166534]' : 'bg-[#e6e8ea]';
                         const textColor = isCompleted ? 'text-white' : 'text-transparent';
@@ -516,8 +646,8 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
               <div className="p-5 space-y-2.5">
                 {[
                   { label: 'Subtotal', val: order.subtotal },
-                  { 
-                    label: 'Shipping Amount', 
+                  {
+                    label: 'Shipping Amount',
                     val: (() => {
                       const charge = details?.delivery_charge || details?.shipping_amount || details?.shipping_fee;
                       if (charge != null && charge !== '') {
@@ -559,10 +689,10 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
                 <div className="flex justify-between items-center">
                   <span className="text-[12px] text-[#76777d]">Status</span>
                   <span className={`text-[11px] font-bold px-2.5 py-[3px] rounded-full ${orderStatus === 'Cancelled'
-                      ? 'bg-red-100 text-red-700'
-                      : paymentVerified
-                        ? 'bg-green-100 text-green-700'
-                        : 'bg-amber-100 text-amber-700'
+                    ? 'bg-red-100 text-red-700'
+                    : paymentVerified
+                      ? 'bg-green-100 text-green-700'
+                      : 'bg-amber-100 text-amber-700'
                     }`}>
                     {orderStatus === 'Cancelled' ? 'Voided' : paymentVerified ? 'Verified' : paymentStatus}
                   </span>
@@ -609,7 +739,7 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
                       <p className="text-[11px] text-[#76777d] whitespace-nowrap">{entry.changed_at ? fmtDateTime(entry.changed_at) : entry.timestamp}</p>
                     </div>
                     <p className="text-[11px] text-[#76777d] mt-0.5 flex items-center gap-1">
-                      <span>👤</span> by <span className="font-semibold text-[#45464d]">{entry.changed_by?.name ?? entry.actor ?? 'System'}</span>
+                      <span>👤</span> by <span className="font-semibold text-[#45464d]">{getUpdaterRoleOrName(entry)}</span>
                     </p>
                   </div>
                 </div>
@@ -626,6 +756,15 @@ export default function OrderDetail({ order, onClose, onStatusChange }) {
           orderId={order.order_id}
           onClose={() => setShowModal(false)}
           onUpdated={handleStatusUpdated}
+        />
+      )}
+
+      {/* ── Verify Payment Modal ─────────────────────────────────── */}
+      {showVerifyModal && (
+        <VerifyPaymentModal
+          order={order}
+          onClose={() => setShowVerifyModal(false)}
+          onVerified={() => setPaymentVerified(true)}
         />
       )}
     </div>

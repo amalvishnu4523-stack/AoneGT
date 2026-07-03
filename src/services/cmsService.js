@@ -11,7 +11,7 @@ export const fetchStoresList = async (params = {}) => {
 };
 
 // Toggle the visibility status of a specific store
-// PATCH /api/admin/stores/:id/visibility/  { is_active: "true" | "false" }
+// PATCH /api/admin/stores/visibility/?id=:id  { is_active: "true" | "false" }
 export const toggleStoreVisibility = async (id, isActive) => {
   const response = await api.patch(
     ENDPOINTS.STORES.VISIBILITY(id),

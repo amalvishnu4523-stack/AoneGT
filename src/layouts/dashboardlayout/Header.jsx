@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bell, Sun, Moon, LogOut, Search, Menu } from "lucide-react";
+import { LogOut, Menu } from "lucide-react";
 import { logout } from "../../services/authService";
 import { getDisplayName } from "../../utils/getDisplayName";
 import { getUserRole } from "../../utils/getUserRole";
@@ -10,7 +10,6 @@ function Header({ toggleSidebar }) {
   const navigate = useNavigate();
 
   const [pageTitle, setPageTitle] = useState("Dashboard");
-  const [isDarkMode, setIsDarkMode] = useState(false);
   const [displayName, setDisplayName] = useState({ name: "User", role: "Employee" });
 
   useEffect(() => {
@@ -37,15 +36,6 @@ function Header({ toggleSidebar }) {
     }
   }, [location.pathname]);
 
-  const toggleDarkMode = () => {
-    setIsDarkMode((prev) => !prev);
-    if (!isDarkMode) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  };
-
   const handleLogout = async () => {
     try {
       await logout();
@@ -54,6 +44,7 @@ function Header({ toggleSidebar }) {
     } finally {
       localStorage.removeItem("accessToken");
       localStorage.removeItem("refreshToken");
+      localStorage.removeItem("user");
       navigate("/login", { replace: true });
     }
   };
@@ -87,47 +78,6 @@ function Header({ toggleSidebar }) {
 
       {/* Right Section */}
       <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
-
-        {/* Dark Mode Toggle */}
-        <button
-          onClick={toggleDarkMode}
-          className="w-9 h-9 flex items-center justify-center rounded-xl transition-all duration-200"
-          style={{ background: "#f0f4f0", color: "#6b8c6b" }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = "#e8f5e8";
-            e.currentTarget.style.color = "#2db465";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "#f0f4f0";
-            e.currentTarget.style.color = "#6b8c6b";
-          }}
-          title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-        >
-          {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
-        </button>
-
-        {/* Notifications */}
-        <button
-          className="relative w-9 h-9 flex items-center justify-center rounded-xl transition-all duration-200"
-          style={{ background: "#f0f4f0", color: "#6b8c6b" }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = "#e8f5e8";
-            e.currentTarget.style.color = "#2db465";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "#f0f4f0";
-            e.currentTarget.style.color = "#6b8c6b";
-          }}
-        >
-          <Bell size={17} />
-          <span
-            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
-            style={{ background: "#fd883b" }}
-          />
-        </button>
-
-        {/* Divider */}
-        <div className="hidden sm:block w-px h-7 mx-1 sm:mx-2" style={{ background: "#e0eae0" }} />
 
         {/* User Avatar + Info */}
         <div className="flex items-center gap-3">

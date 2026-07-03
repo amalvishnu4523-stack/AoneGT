@@ -33,10 +33,10 @@ class DashboardSocket {
 
   _createSocket() {
     // ── LOCAL (Daphne on LAN) ──────────────────────────────────
-    const WS_BASE = "ws://192.168.29.63:8000";
+    // const WS_BASE = "ws://192.168.29.63:8000";
 
     // ── PRODUCTION (Render.com) ────────────────────────────────
-    // const WS_BASE = "wss://aonegt-api.onrender.com";
+    const WS_BASE = "wss://aonegt-api.onrender.com";
 
     const url = `${WS_BASE}/ws/admin/dashboard/?token=${encodeURIComponent(
       this.token

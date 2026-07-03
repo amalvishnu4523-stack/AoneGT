@@ -6,6 +6,7 @@ import DashboardLayout from "../layouts/dashboardlayout/DashboardLayout";
 import Login from "../pages/auth/Login";
 import Dashboard from "../pages/dashboard/DashboardHome";
 import OrderManagement from "../pages/orders/OrderManagement";
+import CollectCashManagement from "../pages/orders/CollectCashManagement";
 
 import ProtectedRoute from "./ProtectedRoute";
 import PublicRoute from "./PublicRoute";
@@ -17,6 +18,8 @@ import ReportManagement from "../pages/report/ReportManagement";
 import TransactionManagement from "../pages/Transaction/TransactionManagement";
 import DeliveryzonesManagement from "../pages/DeliveryZones/DeliveryzonesManagement";
 import SupercoinsManagement from "../pages/supercoins/SupercoinsManagement";
+import PermissionGate from "../components/PermissionGate";
+import JournalConfig from "../pages/Journal/JournalConfig";
 
 function AppRoutes() {
   return (
@@ -31,42 +34,49 @@ function AppRoutes() {
       {/* Protected Routes */}
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
-          <Route path="/" element={<Dashboard />} />
+          <Route path="/" element={<PermissionGate module="dashboard"><Dashboard /></PermissionGate>} />
           <Route
             path="/ordermanagement"
-            element={<OrderManagement />}
+            element={<PermissionGate module="orders"><OrderManagement /></PermissionGate>}
+          />
+          <Route
+            path="/collect-cash"
+            element={<PermissionGate module="orders"><CollectCashManagement /></PermissionGate>}
           />
 
            <Route
             path="/customermanagement"
-            element={<CustomerManagement/>}
+            element={<PermissionGate module="customers"><CustomerManagement /></PermissionGate>}
           />
 
           
            <Route
             path="/returnmanagement"
-            element={<ReturnManagement/>}
+            element={<PermissionGate module="returns"><ReturnManagement /></PermissionGate>}
           />
 
             <Route
             path="/cms-management"
-            element={<CmsManagement/>}
+            element={<PermissionGate module="cms"><CmsManagement /></PermissionGate>}
           />
 
              <Route
             path="/user-management"
-            element={<UserManagement/>}
+            element={<PermissionGate module="users"><UserManagement /></PermissionGate>}
           />
 
 
-              <Route path="/reportsManagement" element={<ReportManagement/>} />
-              <Route path="/transactions"     element={<TransactionManagement/>} />
-              <Route path="/delivery-zones"         element={<DeliveryzonesManagement/>} />
-              <Route path="/deliveryzonesManagement" element={<DeliveryzonesManagement/>} />
-              <Route path="/supercoinsManagement"    element={<SupercoinsManagement/>} />
+              <Route path="/reportsManagement" element={<PermissionGate module="reports"><ReportManagement /></PermissionGate>} />
+              <Route path="/transactions"     element={<PermissionGate module="transactions"><TransactionManagement /></PermissionGate>} />
+              <Route path="/delivery-zones"         element={<PermissionGate module="delivery-zones"><DeliveryzonesManagement /></PermissionGate>} />
+              <Route path="/deliveryzonesManagement" element={<PermissionGate module="delivery-zones"><DeliveryzonesManagement /></PermissionGate>} />
+              <Route path="/supercoinsManagement"    element={<PermissionGate module="super-coins"><SupercoinsManagement /></PermissionGate>} />
+              <Route path="/journal-config"          element={<PermissionGate module="journal"><JournalConfig /></PermissionGate>} />
         </Route>
 
         
+
+
       </Route>
 
       {/* 404 / Invalid Route */}

@@ -14,15 +14,15 @@ import {
 
 // ── Status colours ────────────────────────────────────────────────────────────
 const STATUS_STYLES = {
-  pending:   { bg: '#FFF7ED', text: '#9A3412' },
-  approved:  { bg: '#F0FDF4', text: '#166534' },
-  rejected:  { bg: '#FEF2F2', text: '#991B1B' },
+  pending: { bg: '#FFF7ED', text: '#9A3412' },
+  approved: { bg: '#F0FDF4', text: '#166534' },
+  rejected: { bg: '#FEF2F2', text: '#991B1B' },
   completed: { bg: '#EFF6FF', text: '#1E40AF' },
-  synced:    { bg: '#F5F3FF', text: '#5B21B6' },
-  refunded:  { bg: '#FDF4FF', text: '#86198F' },
+  synced: { bg: '#F5F3FF', text: '#5B21B6' },
+  refunded: { bg: '#FDF4FF', text: '#86198F' },
 };
 
-const AVATAR_COLORS = ['#3B82F6','#8B5CF6','#EF4444','#10B981','#F59E0B','#EC4899','#06B6D4'];
+const AVATAR_COLORS = ['#3B82F6', '#8B5CF6', '#EF4444', '#10B981', '#F59E0B', '#EC4899', '#06B6D4'];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const getInitials = (name = '') =>
@@ -46,47 +46,47 @@ const fmtDateTime = (iso) => {
 const normalise = (raw, row) => {
   if (!raw) return buildFromRow(row);
   return {
-    id:            raw.return_id   ?? row?.id,
-    returnId:      raw.return_id   ?? row?.returnId,
-    customerName:  raw.customer_name  ?? row?.customerName  ?? '—',
+    id: raw.return_id ?? row?.id,
+    returnId: raw.return_id ?? row?.returnId,
+    customerName: raw.customer_name ?? row?.customerName ?? '—',
     customerEmail: raw.customer_email ?? row?.customerEmail ?? '—',
-    orderCode:     raw.order_code  ?? row?.orderNumber ?? '—',
-    status:        raw.status      ?? row?.status      ?? 'pending',
-    statusLabel:   raw.status_label ?? raw.status ?? '—',
-    reason:        raw.return_reason_label ?? raw.return_reason ?? row?.reason ?? '—',
-    customerNote:  raw.return_reason_detail ?? raw.note ?? '',
-    refundAmount:  raw.refund_amount ? `${raw.currency ?? 'AED'} ${parseFloat(raw.refund_amount).toLocaleString()}` : '—',
-    requestedOn:   fmtDate(raw.created_at) || row?.requestedOn,
+    orderCode: raw.order_code ?? row?.orderNumber ?? '—',
+    status: raw.status ?? row?.status ?? 'pending',
+    statusLabel: raw.status_label ?? raw.status ?? '—',
+    reason: raw.return_reason_label ?? raw.return_reason ?? row?.reason ?? '—',
+    customerNote: raw.return_reason_detail ?? raw.note ?? '',
+    refundAmount: raw.refund_amount ? `${raw.currency ?? 'AED'} ${parseFloat(raw.refund_amount).toLocaleString()}` : '—',
+    requestedOn: fmtDate(raw.created_at) || row?.requestedOn,
     // Lines (returned items) from `lines` array
     items: (raw.lines ?? raw.items ?? []).map(l => ({
-      id:       l.id,
-      name:     l.order_item?.product_name ?? l.name ?? 'Item',
-      sku:      l.order_item?.sku ?? l.sku ?? '—',
+      id: l.id,
+      name: l.order_item?.product_name ?? l.name ?? 'Item',
+      sku: l.order_item?.sku ?? l.sku ?? '—',
       quantity: l.quantity ?? 1,
-      price:    l.line_subtotal_display ?? (l.line_subtotal ? `AED ${l.line_subtotal}` : '—'),
+      price: l.line_subtotal_display ?? (l.line_subtotal ? `AED ${l.line_subtotal}` : '—'),
     })),
     actionLog: (raw.logs ?? raw.action_log ?? raw.history ?? []).map(l => ({
-      actor:     l.actor ?? l.admin_name ?? l.performed_by ?? 'System',
-      action:    l.action ?? l.event ?? l.status ?? '—',
+      actor: l.actor ?? l.admin_name ?? l.performed_by ?? 'System',
+      action: l.action ?? l.event ?? l.status ?? '—',
       timestamp: fmtDateTime(l.timestamp ?? l.created_at ?? l.date),
-      note:      l.note ?? l.reason ?? '',
+      note: l.note ?? l.reason ?? '',
     })),
   };
 };
 
 // Build display object from the list-row data when API isn't available
 const buildFromRow = (row) => ({
-  id:            row?.id,
-  returnId:      row?.returnId ?? row?.id,
-  customerName:  row?.customerName  ?? '—',
+  id: row?.id,
+  returnId: row?.returnId ?? row?.id,
+  customerName: row?.customerName ?? '—',
   customerEmail: row?.customerEmail ?? '—',
-  orderCode:     row?.orderNumber   ?? '—',
-  status:        row?.status        ?? 'pending',
-  statusLabel:   row?.statusLabel   ?? row?.status ?? '—',
-  reason:        row?.reason        ?? '—',
-  customerNote:  '',
-  refundAmount:  row?.refundAmount  ?? '—',
-  requestedOn:   row?.requestedOn   ?? '—',
+  orderCode: row?.orderNumber ?? '—',
+  status: row?.status ?? 'pending',
+  statusLabel: row?.statusLabel ?? row?.status ?? '—',
+  reason: row?.reason ?? '—',
+  customerNote: '',
+  refundAmount: row?.refundAmount ?? '—',
+  requestedOn: row?.requestedOn ?? '—',
   items: row?.itemsSummary
     ? [{ id: 1, name: row.itemsSummary, sku: '—', quantity: 1, price: '—' }]
     : [],
@@ -120,12 +120,12 @@ function Spinner() {
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function ReturnDetails({ returnRow, isOpen, avatarIndex, onClose, onStatusChange }) {
-  const [detail, setDetail]               = useState(null);
-  const [loading, setLoading]             = useState(false);
-  const [actionModal, setActionModal]     = useState(null); // 'approve'|'reject'|'refund'
-  const [actionNote, setActionNote]       = useState('');
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [actionModal, setActionModal] = useState(null); // 'approve'|'reject'|'refund'
+  const [actionNote, setActionNote] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
-  const [actionError, setActionError]     = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   // Fetch detail + logs when drawer opens
   useEffect(() => {
@@ -145,10 +145,10 @@ export default function ReturnDetails({ returnRow, isOpen, avatarIndex, onClose,
       const enriched = normalise(rawDetail, returnRow);
       if (rawLogs) {
         const logs = (rawLogs.logs ?? rawLogs.results ?? rawLogs ?? []).map(l => ({
-          actor:     l.actor ?? l.admin_name ?? l.performed_by ?? 'System',
-          action:    l.action ?? l.event ?? l.status ?? '—',
+          actor: l.actor ?? l.admin_name ?? l.performed_by ?? 'System',
+          action: l.action ?? l.event ?? l.status ?? '—',
           timestamp: fmtDateTime(l.timestamp ?? l.created_at ?? l.date),
-          note:      l.note ?? l.reason ?? '',
+          note: l.note ?? l.reason ?? '',
         }));
         if (logs.length > 0) enriched.actionLog = logs;
       }
@@ -181,25 +181,25 @@ export default function ReturnDetails({ returnRow, isOpen, avatarIndex, onClose,
       const rawLogs = await getReturnLogs(detail.returnId).catch(() => null);
       const freshLogs = rawLogs
         ? (rawLogs.logs ?? rawLogs.results ?? rawLogs ?? []).map(l => ({
-            actor:     l.actor ?? l.admin_name ?? 'Admin',
-            action:    l.action ?? l.event ?? l.status ?? '—',
-            timestamp: fmtDateTime(l.timestamp ?? l.created_at),
-            note:      l.note ?? l.reason ?? '',
-          }))
+          actor: l.actor ?? l.admin_name ?? 'Admin',
+          action: l.action ?? l.event ?? l.status ?? '—',
+          timestamp: fmtDateTime(l.timestamp ?? l.created_at),
+          note: l.note ?? l.reason ?? '',
+        }))
         : null;
 
       const newLog = {
-        actor:     'Admin',
-        action:    actionModal === 'approve' ? 'Return approved' : actionModal === 'reject' ? 'Return rejected' : 'Refund initiated',
+        actor: 'Admin',
+        action: actionModal === 'approve' ? 'Return approved' : actionModal === 'reject' ? 'Return rejected' : 'Refund initiated',
         timestamp: fmtDateTime(new Date().toISOString()),
-        note:      actionNote.trim(),
+        note: actionNote.trim(),
       };
 
       setDetail(prev => ({
         ...prev,
-        status:     newStatus.toLowerCase(),
+        status: newStatus.toLowerCase(),
         statusLabel: newStatus,
-        actionLog:  freshLogs ?? [...(prev.actionLog ?? []), newLog],
+        actionLog: freshLogs ?? [...(prev.actionLog ?? []), newLog],
       }));
       onStatusChange?.(detail.id, newStatus);
       setActionModal(null);
@@ -212,18 +212,18 @@ export default function ReturnDetails({ returnRow, isOpen, avatarIndex, onClose,
   };
 
   // Derived
-  const bgColor      = AVATAR_COLORS[(avatarIndex ?? 0) % AVATAR_COLORS.length];
-  const name         = detail?.customerName  ?? returnRow?.customerName  ?? '—';
-  const status       = detail?.status        ?? returnRow?.status        ?? 'pending';
-  const statusLabel  = detail?.statusLabel   ?? returnRow?.statusLabel   ?? status;
-  const items        = detail?.items         ?? [];
-  const actionLog    = detail?.actionLog     ?? [];
+  const bgColor = AVATAR_COLORS[(avatarIndex ?? 0) % AVATAR_COLORS.length];
+  const name = detail?.customerName ?? returnRow?.customerName ?? '—';
+  const status = detail?.status ?? returnRow?.status ?? 'pending';
+  const statusLabel = detail?.statusLabel ?? returnRow?.statusLabel ?? status;
+  const items = detail?.items ?? [];
+  const actionLog = detail?.actionLog ?? [];
   // Show approve/reject unless already in a terminal state
   const TERMINAL = ['approved', 'rejected', 'completed', 'refunded'];
   const isTerminal = TERMINAL.includes(status?.toLowerCase()) || TERMINAL.includes(statusLabel?.toLowerCase());
-  const canAct    = !isTerminal;
+  const canAct = !isTerminal;
   const canRefund = ['approved', 'completed'].includes(status?.toLowerCase()) ||
-                    ['approved', 'completed'].includes(statusLabel?.toLowerCase());
+    ['approved', 'completed'].includes(statusLabel?.toLowerCase());
 
   return createPortal(
     <>
@@ -270,20 +270,20 @@ export default function ReturnDetails({ returnRow, isOpen, avatarIndex, onClose,
             {items.length === 0
               ? <p className="p-4 text-[13px] text-[#76777d]">No item details available.</p>
               : <div className="divide-y divide-[#e6e8ea]">
-                  {items.map((item, i) => (
-                    <div key={item.id ?? i} className="flex items-center gap-4 px-4 py-3">
-                      <div className="w-11 h-11 rounded-lg bg-[#f2f4f6] flex items-center justify-center flex-shrink-0 text-xl">📦</div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[13px] font-semibold text-[#191c1e] truncate">{item.name}</p>
-                        <p className="text-[11px] text-[#76777d] font-mono mt-0.5">SKU: {item.sku}</p>
-                      </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="text-[12px] text-[#76777d]">Qty: {item.quantity}</p>
-                        <p className="text-[13px] font-semibold text-[#191c1e]">{item.price}</p>
-                      </div>
+                {items.map((item, i) => (
+                  <div key={item.id ?? i} className="flex items-center gap-4 px-4 py-3">
+                    <div className="w-11 h-11 rounded-lg bg-[#f2f4f6] flex items-center justify-center flex-shrink-0 text-xl">📦</div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[13px] font-semibold text-[#191c1e] truncate">{item.name}</p>
+                      <p className="text-[11px] text-[#76777d] font-mono mt-0.5">SKU: {item.sku}</p>
                     </div>
-                  ))}
-                </div>
+                    <div className="text-right flex-shrink-0">
+                      <p className="text-[12px] text-[#76777d]">Qty: {item.quantity}</p>
+                      <p className="text-[13px] font-semibold text-[#191c1e]">{item.price}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
             }
           </div>
 
@@ -351,26 +351,26 @@ export default function ReturnDetails({ returnRow, isOpen, avatarIndex, onClose,
             {actionLog.length === 0
               ? <p className="p-4 text-[13px] text-[#76777d]">No actions logged yet.</p>
               : <ul className="divide-y divide-[#e6e8ea]">
-                  {actionLog.map((log, i) => (
-                    <li key={i} className="flex items-start gap-3 px-4 py-3">
-                      <div className="w-5 h-5 rounded-full bg-[#e6e8ea] flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <div className="w-2 h-2 rounded-full bg-[#3980f4]" />
+                {actionLog.map((log, i) => (
+                  <li key={i} className="flex items-start gap-3 px-4 py-3">
+                    <div className="w-5 h-5 rounded-full bg-[#e6e8ea] flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <div className="w-2 h-2 rounded-full bg-[#3980f4]" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <p className="text-[13px] font-semibold text-[#191c1e]">{log.action}</p>
+                        <p className="text-[11px] text-[#76777d] whitespace-nowrap">{log.timestamp}</p>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <p className="text-[13px] font-semibold text-[#191c1e]">{log.action}</p>
-                          <p className="text-[11px] text-[#76777d] whitespace-nowrap">{log.timestamp}</p>
-                        </div>
-                        <p className="text-[11px] text-[#76777d] mt-0.5">by {log.actor}</p>
-                        {log.note && (
-                          <p className="text-[12px] text-[#45464d] mt-1 bg-[#f7f9fb] px-2 py-1 rounded border border-[#e6e8ea]">
-                            {log.note}
-                          </p>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                      <p className="text-[11px] text-[#76777d] mt-0.5">by {log.actor}</p>
+                      {log.note && (
+                        <p className="text-[12px] text-[#45464d] mt-1 bg-[#f7f9fb] px-2 py-1 rounded border border-[#e6e8ea]">
+                          {log.note}
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             }
           </div>
         </div>
@@ -407,8 +407,8 @@ export default function ReturnDetails({ returnRow, isOpen, avatarIndex, onClose,
               <div>
                 <label className="text-[12px] font-semibold text-[#45464d] mb-1.5 block">
                   {actionModal === 'approve' ? 'Note (optional) — logged with your name' :
-                   actionModal === 'reject'  ? 'Reason for rejection (required)' :
-                                               'Refund note (optional)'}
+                    actionModal === 'reject' ? 'Reason for rejection (required)' :
+                      'Refund note (optional)'}
                 </label>
                 <textarea rows={3} value={actionNote} onChange={e => setActionNote(e.target.value)}
                   placeholder={actionModal === 'approve' ? 'Add any internal notes…' : actionModal === 'reject' ? 'Explain why this return is being rejected…' : 'Add refund reference or notes…'}
@@ -422,13 +422,12 @@ export default function ReturnDetails({ returnRow, isOpen, avatarIndex, onClose,
               </button>
               <button onClick={submitAction}
                 disabled={actionLoading || (actionModal === 'reject' && !actionNote.trim())}
-                className={`px-5 py-2 text-[13px] font-bold rounded-lg text-white transition-colors disabled:opacity-50 ${
-                  actionModal === 'approve' ? 'bg-green-600 hover:bg-green-700' :
-                  actionModal === 'reject'  ? 'bg-red-600 hover:bg-red-700'    :
-                                              'bg-violet-600 hover:bg-violet-700'}`}>
+                className={`px-5 py-2 text-[13px] font-bold rounded-lg text-white transition-colors disabled:opacity-50 ${actionModal === 'approve' ? 'bg-green-600 hover:bg-green-700' :
+                    actionModal === 'reject' ? 'bg-red-600 hover:bg-red-700' :
+                      'bg-violet-600 hover:bg-violet-700'}`}>
                 {actionLoading ? 'Processing…' :
-                 actionModal === 'approve' ? 'Confirm Approval' :
-                 actionModal === 'reject'  ? 'Confirm Rejection' : 'Confirm Refund'}
+                  actionModal === 'approve' ? 'Confirm Approval' :
+                    actionModal === 'reject' ? 'Confirm Rejection' : 'Confirm Refund'}
               </button>
             </div>
           </div>

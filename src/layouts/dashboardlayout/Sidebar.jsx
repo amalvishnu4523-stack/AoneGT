@@ -2,8 +2,34 @@ import React from "react";
 import { NavLink } from "react-router-dom";
 import { sidebarConfig } from "../../config/sidebarConfig";
 import logo from "../../assets/aone-gt-logo.png";
+import { useAuth } from "../../context/AuthContext";
+
+const ROUTE_PERMISSION_MAP = {
+  "/": { module: "dashboard", action: "view" },
+  "/ordermanagement": { module: "orders", action: "view" },
+  "/collect-cash": { module: "orders", action: "view" },
+  "/customermanagement": { module: "customers", action: "view" },
+  "/returnmanagement": { module: "returns", action: "view" },
+  "/cms-management": { module: "cms", action: "view" },
+  "/user-management": { module: "users", action: "view" },
+  "/reportsManagement": { module: "reports", action: "view" },
+  "/transactions": { module: "transactions", action: "view" },
+  "/delivery-zones": { module: "delivery-zones", action: "view" },
+  "/supercoinsManagement": { module: "super-coins", action: "view" },
+  "/journal-config": { module: "journal", action: "view" }
+};
 
 function Sidebar() {
+  const { hasPermission } = useAuth();
+
+  const filteredConfig = sidebarConfig.filter((item) => {
+    const check = ROUTE_PERMISSION_MAP[item.path];
+    if (check) {
+      return hasPermission(check.module, check.action);
+    }
+    return true;
+  });
+
   return (
     <aside
       className="w-64 h-screen fixed left-0 top-0 flex flex-col overflow-hidden"
@@ -28,7 +54,7 @@ function Sidebar() {
 
       {/* ── Navigation Links ── */}
       <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-0.5" style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}>
-        {sidebarConfig.map((item) => {
+        {filteredConfig.map((item) => {
           const Icon = item.icon;
 
           return (

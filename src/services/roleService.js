@@ -34,3 +34,14 @@ export const updateRole = async (id, data) => {
     throw err;
   }
 };
+
+// Fetch role details by ID
+export const fetchRoleDetails = async (id) => {
+  try {
+    const response = await api.get(ENDPOINTS.ROLES.DETAILS(id));
+    return response.data;
+  } catch (err) {
+    console.error('[fetchRoleDetails] error:', err?.response?.status, JSON.stringify(err?.response?.data));
+    throw err;
+  }
+};
