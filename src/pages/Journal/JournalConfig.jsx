@@ -1,27 +1,27 @@
 import React, { useState, useEffect } from "react";
-import { 
-  BookOpen, 
-  Plus, 
-  Trash2, 
-  Edit2, 
-  Store, 
-  CheckCircle, 
-  XCircle, 
-  RefreshCw, 
-  Sliders, 
+import {
+  BookOpen,
+  Plus,
+  Trash2,
+  Edit2,
+  Store,
+  CheckCircle,
+  XCircle,
+  RefreshCw,
+  Sliders,
   SlidersHorizontal,
   Info,
   Layers,
   Search,
   Loader2
 } from "lucide-react";
-import { 
-  fetchStoresWithBooksConfig, 
-  fetchStoresWithoutBooksConfig, 
-  fetchZohoBooksConfig, 
-  createZohoBooksConfig, 
-  updateZohoBooksConfig, 
-  deleteZohoBooksConfig 
+import {
+  fetchStoresWithBooksConfig,
+  fetchStoresWithoutBooksConfig,
+  fetchZohoBooksConfig,
+  createZohoBooksConfig,
+  updateZohoBooksConfig,
+  deleteZohoBooksConfig
 } from "../../services/zohoBooksService";
 import { showToast } from "../../utils/toast";
 import { toast } from "react-toastify";
@@ -31,7 +31,7 @@ function JournalConfig() {
   // Lists
   const [configuredStores, setConfiguredStores] = useState([]);
   const [unconfiguredStores, setUnconfiguredStores] = useState([]);
-  
+
   // Loading & State
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -143,7 +143,7 @@ function JournalConfig() {
       // Fetch details of this specific config
       const details = await fetchZohoBooksConfig({ store_id: store.store_id });
       const config = Array.isArray(details) ? details[0] : details;
-      
+
       if (!config) {
         showToast.error("Configuration details not found");
         return;
@@ -258,14 +258,14 @@ function JournalConfig() {
   };
 
   // Filtered configured stores based on search query
-  const filteredConfiguredStores = configuredStores.filter(store => 
-    store.name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
+  const filteredConfiguredStores = configuredStores.filter(store =>
+    store.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
     store.slug?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 font-['Inter']">
-      
+
       {/* ── Header ── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -277,7 +277,7 @@ function JournalConfig() {
             Configure integrations and journal synchronization between your stores and Zoho Books.
           </p>
         </div>
-        
+
         <button
           onClick={handleCreateOpen}
           disabled={unconfiguredStores.length === 0}
@@ -329,7 +329,7 @@ function JournalConfig() {
 
       {/* ── Main Panel ── */}
       <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-        
+
         {/* Table Controls */}
         <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="relative w-full sm:w-80">
@@ -342,12 +342,12 @@ function JournalConfig() {
               className="w-full h-10 pl-10 pr-4 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500 focus:bg-white transition-all"
             />
           </div>
-          
+
           <button
             onClick={loadData}
-            className="flex items-center gap-2 px-3.5 py-2 text-slate-600 hover:text-emerald-600 hover:bg-slate-50 rounded-xl transition-all text-sm font-medium"
+            className="flex items-center gap-1 px-2.5 py-1 text-slate-600 hover:text-emerald-600 hover:bg-slate-50 rounded-lg transition-all text-xs font-medium self-end sm:self-auto"
           >
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
             Refresh List
           </button>
         </div>
@@ -391,8 +391,8 @@ function JournalConfig() {
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
                 {filteredConfiguredStores.map((store) => (
-                  <tr 
-                    key={store.store_id} 
+                  <tr
+                    key={store.store_id}
                     onClick={() => handleRowClick(store)}
                     className="hover:bg-slate-50/50 transition-all cursor-pointer"
                   >
@@ -412,7 +412,7 @@ function JournalConfig() {
                         </div>
                       </div>
                     </td>
-                    
+
                     {/* Org ID */}
                     <td className="py-4 px-6 font-mono text-xs text-slate-600">
                       {store.zoho_books_org_id || store.zoho_org_id || "—"}
@@ -448,7 +448,7 @@ function JournalConfig() {
       {/* ── Configuration Modal ── */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm p-4 overflow-y-auto">
-          <div 
+          <div
             className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl border border-slate-100 overflow-hidden my-8 animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
@@ -467,7 +467,7 @@ function JournalConfig() {
                   </p>
                 </div>
               </div>
-              <button 
+              <button
                 onClick={() => setIsModalOpen(false)}
                 className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-red-50 text-red-500 hover:text-red-600 transition-all text-sm font-bold"
               >
@@ -508,7 +508,7 @@ function JournalConfig() {
                   <Layers size={14} className="text-emerald-500" />
                   Account Settings
                 </p>
-                
+
                 {/* Deposit Account */}
                 <div className="grid grid-cols-2 gap-4">
                   <div>
@@ -755,11 +755,11 @@ function JournalConfig() {
       )}
 
       {/* ── Journal Details Drawer ── */}
-      <JournalDetails 
-        isOpen={isDrawerOpen} 
-        onClose={() => setIsDrawerOpen(false)} 
-        storeId={selectedStoreId} 
-        storeName={selectedStoreName} 
+      <JournalDetails
+        isOpen={isDrawerOpen}
+        onClose={() => setIsDrawerOpen(false)}
+        storeId={selectedStoreId}
+        storeName={selectedStoreName}
       />
     </div>
   );
