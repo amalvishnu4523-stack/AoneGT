@@ -71,6 +71,7 @@ const mapOrder = (raw) => {
 
 export default function CollectCashManagement() {
   const [orders, setOrders] = useState([]);
+  const [unfilteredOrders, setUnfilteredOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -98,21 +99,34 @@ export default function CollectCashManagement() {
       setLoading(true);
       setError(null);
 
+      let processedSearch = debouncedSearch.trim();
+      const isShortOrderCode = /^\d[a-zA-Z0-9]{1,4}$/.test(processedSearch);
+      if (isShortOrderCode) {
+        processedSearch = processedSearch.padStart(6, '0').toUpperCase();
+      } else if (processedSearch.toLowerCase().startsWith('0')) {
+        processedSearch = processedSearch.toUpperCase();
+      }
+
       const data = await getPayOnDeliveryOrders({
         paymentMethod: paymentMethodFilter,
-        search: debouncedSearch,
+        search: processedSearch,
         page: currentPage,
         pageSize: 20,
       });
 
       const results = data?.results ?? (Array.isArray(data) ? data : []);
-      const total = data?.count ?? results.length;
+      const total = data?.total ?? results.length;
+      const totalPages = data?.total_pages ?? Math.max(1, Math.ceil(total / 20));
 
-      setOrders(results.map(mapOrder));
+      const mappedResults = results.map(mapOrder);
+      setOrders(mappedResults);
+      if (!processedSearch) {
+        setUnfilteredOrders(mappedResults);
+      }
       setPagination({
         pageSize: 20,
         total,
-        totalPages: Math.max(1, Math.ceil(total / 20)),
+        totalPages,
       });
 
     } catch (err) {
@@ -175,6 +189,30 @@ export default function CollectCashManagement() {
     }
   };
 
+  const sourceOrders = orders.length > 0 ? orders : unfilteredOrders;
+  const displayedOrders = searchQuery.trim()
+    ? sourceOrders.filter(o => {
+        const q = searchQuery.toLowerCase().trim();
+        return (
+          o.order_code.toLowerCase().includes(q) ||
+          o.name.toLowerCase().includes(q) ||
+          o.email.toLowerCase().includes(q)
+        );
+      })
+    : orders;
+
+  const isSearching = searchQuery.trim().length > 0;
+  const currentTotal = isSearching ? displayedOrders.length : pagination.total;
+  const showFrom = isSearching
+    ? (displayedOrders.length === 0 ? 0 : 1)
+    : (orders.length === 0 ? 0 : (currentPage - 1) * pagination.pageSize + 1);
+  const showTo = isSearching
+    ? displayedOrders.length
+    : Math.min(currentPage * pagination.pageSize, pagination.total);
+  const showPaginationButtons = isSearching
+    ? false
+    : pagination.totalPages > 1;
+
   return (
     <div className="p-4 sm:p-6 flex flex-col h-full font-['Inter'] text-[#191c1e] antialiased overflow-hidden">
 
@@ -191,7 +229,7 @@ export default function CollectCashManagement() {
                 type="text"
                 placeholder="Search by order number or customer name…"
                 value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
+                onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }}
                 className="w-full pl-9 pr-3 py-2 border border-[#c6c6cd] rounded-lg text-[13px] outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all"
               />
             </div>
@@ -201,33 +239,30 @@ export default function CollectCashManagement() {
           <div className="flex bg-[#f8fafc] p-1 rounded-xl w-full sm:w-auto border border-slate-200 shadow-sm gap-0.5 sm:gap-1">
             <button
               onClick={() => setPaymentMethodFilter('')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-0.5 sm:gap-1.5 px-2 py-1 sm:px-4 sm:py-1.5 text-[10px] sm:text-[13px] font-semibold rounded-lg transition-all duration-200 ${
-                paymentMethodFilter === ''
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-0.5 sm:gap-1.5 px-2 py-1 sm:px-4 sm:py-1.5 text-[10px] sm:text-[13px] font-semibold rounded-lg transition-all duration-200 ${paymentMethodFilter === ''
                   ? 'bg-[#eaf7ef] text-[#1a4d2e] border border-[#2db465]/35 shadow-sm'
                   : 'text-[#1a4d2e]/70 hover:text-[#1a4d2e] hover:bg-[#eaf7ef]/30 border border-transparent'
-              }`}
+                }`}
             >
               <Layers className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 ${paymentMethodFilter === '' ? 'text-emerald-700' : 'text-emerald-600/50'}`} />
               All
             </button>
             <button
               onClick={() => setPaymentMethodFilter('cash_on_delivery')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-0.5 sm:gap-1.5 px-2 py-1 sm:px-4 sm:py-1.5 text-[10px] sm:text-[13px] font-semibold rounded-lg transition-all duration-200 ${
-                paymentMethodFilter === 'cash_on_delivery'
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-0.5 sm:gap-1.5 px-2 py-1 sm:px-4 sm:py-1.5 text-[10px] sm:text-[13px] font-semibold rounded-lg transition-all duration-200 ${paymentMethodFilter === 'cash_on_delivery'
                   ? 'bg-[#eaf7ef] text-[#1a4d2e] border border-[#2db465]/35 shadow-sm'
                   : 'text-[#1a4d2e]/70 hover:text-[#1a4d2e] hover:bg-[#eaf7ef]/30 border border-transparent'
-              }`}
+                }`}
             >
               <Banknote className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 ${paymentMethodFilter === 'cash_on_delivery' ? 'text-emerald-700' : 'text-emerald-600/50'}`} />
               Cash on Delivery
             </button>
             <button
               onClick={() => setPaymentMethodFilter('card_on_delivery')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-0.5 sm:gap-1.5 px-2 py-1 sm:px-4 sm:py-1.5 text-[10px] sm:text-[13px] font-semibold rounded-lg transition-all duration-200 ${
-                paymentMethodFilter === 'card_on_delivery'
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-0.5 sm:gap-1.5 px-2 py-1 sm:px-4 sm:py-1.5 text-[10px] sm:text-[13px] font-semibold rounded-lg transition-all duration-200 ${paymentMethodFilter === 'card_on_delivery'
                   ? 'bg-[#eaf7ef] text-[#1a4d2e] border border-[#2db465]/35 shadow-sm'
                   : 'text-[#1a4d2e]/70 hover:text-[#1a4d2e] hover:bg-[#eaf7ef]/30 border border-transparent'
-              }`}
+                }`}
             >
               <CreditCard className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 ${paymentMethodFilter === 'card_on_delivery' ? 'text-emerald-700' : 'text-emerald-600/50'}`} />
               Card on Delivery
@@ -273,14 +308,14 @@ export default function CollectCashManagement() {
               )}
 
               {/* Empty */}
-              {!loading && !error && orders.length === 0 && (
+              {!loading && !error && displayedOrders.length === 0 && (
                 <tr><td colSpan="7" className="text-center py-14 text-[14px] text-[#76777d]">
                   No orders match the current filters.
                 </td></tr>
               )}
 
               {/* Data rows */}
-              {!loading && !error && orders.map((order, idx) => {
+              {!loading && !error && displayedOrders.map((order, idx) => {
                 const avatarColor = AVATAR_COLORS[idx % AVATAR_COLORS.length];
                 const isVerifying = verifyingId === order.order_id;
                 return (
@@ -367,13 +402,13 @@ export default function CollectCashManagement() {
               <>
                 Showing{' '}
                 <span className="font-semibold text-[#191c1e]">
-                  {orders.length === 0 ? 0 : (currentPage - 1) * pagination.pageSize + 1}–{Math.min(currentPage * pagination.pageSize, pagination.total)}
+                  {showFrom}–{showTo}
                 </span>{' '}
-                of <span className="font-semibold text-[#191c1e]">{pagination.total}</span> orders
+                of <span className="font-semibold text-[#191c1e]">{currentTotal}</span> orders
               </>
             )}
           </p>
-          {pagination.totalPages > 1 && (
+          {showPaginationButtons && (
             <div className="flex flex-wrap justify-center items-center gap-1">
               <button
                 disabled={currentPage === 1}
