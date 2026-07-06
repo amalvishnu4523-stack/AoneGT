@@ -10,8 +10,18 @@ const COLORS = {
 };
 
 // Map raw sales_trend array from API → chart-ready objects
-const mapChartData = (salesTrend = []) =>
-  salesTrend.map((item, index) => {
+const mapChartData = (salesTrend = [], period = 'this_month') => {
+  let filteredTrend = salesTrend;
+
+  if (period === 'this_month') {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const currentYM = `${year}-${month}`; // e.g. "2026-07"
+    filteredTrend = salesTrend.filter(item => item.date && item.date.startsWith(currentYM));
+  }
+
+  return filteredTrend.map((item, index) => {
     const dayNumber = index + 1;
 
     // Teal for days that actually have orders, light-grey otherwise
@@ -33,8 +43,10 @@ const mapChartData = (salesTrend = []) =>
       colorType,
     };
   });
+};
 
 const PERIOD_OPTIONS = [
+  { label: 'This Month', value: 'this_month' },
   { label: 'Last 7 Days', value: '7days' },
   { label: 'Last 30 Days', value: '30days' },
   { label: 'Last 90 Days', value: '90days' },
@@ -44,7 +56,7 @@ const SalesPerformanceChart = () => {
   const [chartData, setChartData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [period, setPeriod] = useState('30days');
+  const [period, setPeriod] = useState('this_month');
   const [showDropdown, setShowDropdown] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -56,7 +68,7 @@ const SalesPerformanceChart = () => {
       setLoading(true);
       setError(null);
       const response = await getDashboardCharts(period);
-      setChartData(mapChartData(response.sales_trend ?? []));
+      setChartData(mapChartData(response.sales_trend ?? [], period));
     } catch (err) {
       console.error('Failed to load chart data:', err);
       setError('Failed to load chart data.');
@@ -69,7 +81,7 @@ const SalesPerformanceChart = () => {
     fetchChartData();
   }, [fetchChartData]);
 
-  const selectedLabel = PERIOD_OPTIONS.find(o => o.value === period)?.label ?? 'Last 30 Days';
+  const selectedLabel = PERIOD_OPTIONS.find(o => o.value === period)?.label ?? 'This Month';
 
   return (
     <div className="w-full font-sans">

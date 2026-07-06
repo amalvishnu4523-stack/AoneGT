@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { login } from "../../services/authService";
+import { login, fetchMe } from "../../services/authService";
+import { useAuth } from "../../context/AuthContext";
 
 
 function Login() {
   const navigate = useNavigate();
+  const { login: loginContext } = useAuth();
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -40,8 +42,15 @@ function Login() {
         localStorage.setItem("refreshToken", "temp_bypass_refresh_token");
       }
 
-      if (response?.user) {
-        localStorage.setItem("user", JSON.stringify(response.user));
+      let user = response?.user;
+      if (!user) {
+        // Fetch user profile from backend after saving tokens
+        user = await fetchMe();
+      }
+
+      if (user) {
+        localStorage.setItem("user", JSON.stringify(user));
+        loginContext(user);
       }
 
       // Redirect directly to dashboard
