@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { MdOutlineKeyboardReturn, MdOutlineKeyboardArrowLeft, MdOutlineKeyboardArrowRight } from 'react-icons/md';
 import { HiOutlineSearch } from 'react-icons/hi';
+import { ChevronDown } from 'lucide-react';
 import { getAllReturns, getReturnsByStatus, searchReturns } from '../../services/returnService';
 import ReturnDetails from '../../components/returndetailsComponent/ReturnDetails';
 import useDashboardSocket from '../../services/socketService/useDashboardSocket';
@@ -207,23 +208,23 @@ export default function ReturnManagement() {
     <div className="p-4 sm:p-6 h-full overflow-hidden flex flex-col font-['Inter'] bg-[#f2f4f6] text-[#191c1e] antialiased">
 
       {/* ── Filter bar ───────────────────────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-[#c6c6cd] shadow-sm p-4 mb-4 flex-shrink-0">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 mb-4 flex-shrink-0">
         <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 items-start sm:items-end">
 
           {/* Search */}
           <div className="w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[200px]">
-            <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">
               Search
             </label>
             <div className="relative">
               <HiOutlineSearch size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#76777d] pointer-events-none" />
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Customer name, email, order number…"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-2 border border-[#c6c6cd] rounded-lg text-[13px] outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all"
+                className="w-full pl-9 pr-3 py-2 border border-emerald-200 rounded-lg text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all"
               />
             </div>
           </div>
@@ -231,35 +232,41 @@ export default function ReturnManagement() {
           <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
             {/* Status */}
             <div className="w-full sm:w-auto">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">
                 Status
               </label>
-              <select
-                value={statusFilter}
-                onChange={e => setStatusFilter(e.target.value)}
-                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] bg-white outline-none focus:border-[#2db465] min-w-0 sm:min-w-[140px]"
-              >
-                {STATUS_OPTIONS.map(opt => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  value={statusFilter}
+                  onChange={e => setStatusFilter(e.target.value)}
+                  className="w-full border border-emerald-200 rounded-lg pl-3 pr-8 py-2 text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] min-w-0 sm:min-w-[140px] appearance-none transition-all cursor-pointer"
+                >
+                  {STATUS_OPTIONS.map(opt => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
             </div>
 
             {/* Date Range dropdown */}
             <div className="w-full sm:w-auto">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">
                 Date Range
               </label>
-              <select
-                value={dateRangeType}
-                onChange={e => setDateRangeType(e.target.value)}
-                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] bg-white outline-none focus:border-[#2db465] min-w-0 sm:min-w-[160px]"
-              >
-                <option value="all">All Time</option>
-                <option value="7days">Last 7 Days</option>
-                <option value="month">This Month</option>
-                <option value="custom">Custom Dates</option>
-              </select>
+              <div className="relative">
+                <select
+                  value={dateRangeType}
+                  onChange={e => setDateRangeType(e.target.value)}
+                  className="w-full border border-emerald-200 rounded-lg pl-3 pr-8 py-2 text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] min-w-0 sm:min-w-[160px] appearance-none transition-all cursor-pointer"
+                >
+                  <option value="all">All Time</option>
+                  <option value="7days">Last 7 Days</option>
+                  <option value="month">This Month</option>
+                  <option value="custom">Custom Dates</option>
+                </select>
+                <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
             </div>
           </div>
 
@@ -267,14 +274,14 @@ export default function ReturnManagement() {
           {dateRangeType === 'custom' && (
             <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
               <div className="w-full sm:w-auto">
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">From</label>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">From</label>
                 <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)}
-                  className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] outline-none focus:border-[#2db465]" />
+                  className="w-full border border-emerald-200 rounded-lg px-3 py-2 text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all" />
               </div>
               <div className="w-full sm:w-auto">
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">To</label>
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">To</label>
                 <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)}
-                  className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] outline-none focus:border-[#2db465]" />
+                  className="w-full border border-emerald-200 rounded-lg px-3 py-2 text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all" />
               </div>
             </div>
           )}
@@ -282,7 +289,7 @@ export default function ReturnManagement() {
           {hasActive && (
             <div className="w-full sm:w-auto sm:self-end mt-1 sm:mt-0">
               <button onClick={clearFilters}
-                className="w-full sm:w-auto px-4 py-2 text-[13px] font-semibold text-[#76777d] border border-[#c6c6cd] rounded-lg hover:bg-[#f2f4f6] transition-colors">
+                className="w-full sm:w-auto px-4 py-2 text-[13px] font-semibold text-slate-500 border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-slate-700 transition-colors">
                 Clear
               </button>
             </div>

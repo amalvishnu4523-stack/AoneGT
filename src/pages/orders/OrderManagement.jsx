@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { MdOutlineKeyboardArrowRight, MdOutlineKeyboardArrowLeft } from 'react-icons/md';
 import { HiOutlineSearch } from 'react-icons/hi';
+import { ChevronDown } from 'lucide-react';
 import OrderDetail from '../../components/OrderdetailComponet/Orderdetail';
 import useDashboardSocket from '../../services/socketService/useDashboardSocket';
 import {
@@ -245,23 +246,23 @@ export default function OrderManagement() {
     <div className="p-4 sm:p-6 flex flex-col h-full font-['Inter'] text-[#191c1e] antialiased overflow-hidden">
 
       {/* ── Filter bar ───────────────────────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-[#c6c6cd] shadow-sm p-4 mb-4 flex-shrink-0">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 mb-4 flex-shrink-0">
         <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 items-start sm:items-end">
 
           {/* Search */}
           <div className="w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[220px]">
-            <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">
               Search
             </label>
             <div className="relative">
               <HiOutlineSearch size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#76777d] pointer-events-none" />
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Customer name, email or order number…"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 border border-[#c6c6cd] rounded-lg text-[13px] outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all"
+                className="w-full pl-9 pr-3 py-2 border border-emerald-200 rounded-lg text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all"
               />
             </div>
           </div>
@@ -269,53 +270,62 @@ export default function OrderManagement() {
           <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
             {/* Store */}
             <div className="w-full sm:w-auto">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">
                 Store
               </label>
-              <select
-                value={storeFilter}
-                onChange={e => setStoreFilter(e.target.value)}
-                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] bg-white outline-none focus:border-[#2db465] min-w-0 sm:min-w-[140px]"
-              >
-                <option value="All Stores">All Stores</option>
-                {storeOptions.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
+              <div className="relative">
+                <select
+                  value={storeFilter}
+                  onChange={e => setStoreFilter(e.target.value)}
+                  className="w-full border border-emerald-200 rounded-lg pl-3 pr-8 py-2 text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] min-w-0 sm:min-w-[140px] appearance-none transition-all cursor-pointer"
+                >
+                  <option value="All Stores">All Stores</option>
+                  {storeOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+                <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
             </div>
 
             {/* Status */}
             <div className="w-full sm:w-auto">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">
                 Status
               </label>
-              <select
-                value={statusFilter}
-                onChange={e => setStatusFilter(e.target.value)}
-                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] bg-white outline-none focus:border-[#2db465] min-w-0 sm:min-w-[150px]"
-              >
-                <option value="All">All Statuses</option>
-                <option value="Pending">Pending</option>
-                <option value="Packed">Packed</option>
-                <option value="Out for Delivery">Out for Delivery</option>
-                <option value="Delivered">Delivered</option>
-                <option value="Cancelled">Cancelled</option>
-              </select>
+              <div className="relative">
+                <select
+                  value={statusFilter}
+                  onChange={e => setStatusFilter(e.target.value)}
+                  className="w-full border border-emerald-200 rounded-lg pl-3 pr-8 py-2 text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] min-w-0 sm:min-w-[150px] appearance-none transition-all cursor-pointer"
+                >
+                  <option value="All">All Statuses</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Packed">Packed</option>
+                  <option value="Out for Delivery">Out for Delivery</option>
+                  <option value="Delivered">Delivered</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+                <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
             </div>
 
             {/* Date Range */}
             <div className="w-full sm:w-auto">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">
                 Date Range
               </label>
-              <select
-                value={dateRangeType}
-                onChange={e => setDateRangeType(e.target.value)}
-                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] bg-white outline-none focus:border-[#2db465] min-w-0 sm:min-w-[140px]"
-              >
-                <option value="All Time">All Time</option>
-                <option value="7days">Last 7 Days</option>
-                <option value="thisMonth">This Month</option>
-                <option value="custom">Custom Dates</option>
-              </select>
+              <div className="relative">
+                <select
+                  value={dateRangeType}
+                  onChange={e => setDateRangeType(e.target.value)}
+                  className="w-full border border-emerald-200 rounded-lg pl-3 pr-8 py-2 text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] min-w-0 sm:min-w-[140px] appearance-none transition-all cursor-pointer"
+                >
+                  <option value="All Time">All Time</option>
+                  <option value="7days">Last 7 Days</option>
+                  <option value="thisMonth">This Month</option>
+                  <option value="custom">Custom Dates</option>
+                </select>
+                <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              </div>
             </div>
           </div>
 
@@ -324,7 +334,7 @@ export default function OrderManagement() {
             <div className="w-full sm:w-auto sm:self-end mt-1 sm:mt-0">
               <button
                 onClick={clearFilters}
-                className="w-full sm:w-auto px-4 py-2 text-[13px] font-semibold text-[#76777d] border border-[#c6c6cd] rounded-lg hover:bg-[#f2f4f6] transition-colors"
+                className="w-full sm:w-auto px-4 py-2 text-[13px] font-semibold text-slate-500 border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-slate-700 transition-colors"
               >
                 Clear
               </button>
@@ -336,17 +346,18 @@ export default function OrderManagement() {
         {dateRangeType === 'custom' && (
           <div className="flex flex-col sm:flex-row gap-3 mt-3 pt-3 border-t border-[#e6e8ea]">
             <div className="flex-1">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">From</label>
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">From</label>
               <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)}
-                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] outline-none focus:border-[#2db465]" />
+                className="w-full border border-emerald-200 rounded-lg px-3 py-2 text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all" />
             </div>
             <div className="flex-1">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-[#76777d] mb-1 block">To</label>
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">To</label>
               <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)}
-                className="w-full border border-[#c6c6cd] rounded-lg px-3 py-2 text-[13px] outline-none focus:border-[#2db465]" />
+                className="w-full border border-emerald-200 rounded-lg px-3 py-2 text-[13px] bg-slate-50/40 focus:bg-white outline-none focus:border-[#2db465] focus:ring-1 focus:ring-[#2db465] transition-all" />
             </div>
           </div>
         )}
+
       </div>
 
       {/* ── Table ────────────────────────────────────────────────── */}

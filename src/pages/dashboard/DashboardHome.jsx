@@ -291,7 +291,7 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-400 font-medium mb-1 uppercase tracking-wide">
+                <p className="text-xs text-slate-600 font-bold mb-1 uppercase tracking-wide">
                   {item.title}
                 </p>
                 <h3 className="text-3xl font-bold text-slate-800">{item.value}</h3>

@@ -4,6 +4,7 @@ import { HiOutlineSearch } from 'react-icons/hi';
 import OrderDetail from '../../components/OrderdetailComponet/Orderdetail';
 import useDashboardSocket from '../../services/socketService/useDashboardSocket';
 import { getPayOnDeliveryOrders, collectCodPayment, updateOrderStatus } from '../../services/orderService';
+import { Layers, Banknote, CreditCard } from 'lucide-react';
 import { showToast } from '../../utils/toast';
 
 // ── Status badge config ───────────────────────────────────────────────────────
@@ -176,11 +177,11 @@ export default function CollectCashManagement() {
 
   return (
     <div className="p-4 sm:p-6 flex flex-col h-full font-['Inter'] text-[#191c1e] antialiased overflow-hidden">
-      
+
       {/* ── Filter bar ───────────────────────────────────────────── */}
       <div className="bg-white rounded-2xl border border-[#c6c6cd] shadow-sm p-4 mb-4 flex-shrink-0">
         <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-          
+
           {/* Search */}
           <div className="w-full sm:w-80">
             <div className="relative">
@@ -197,23 +198,38 @@ export default function CollectCashManagement() {
           </div>
 
           {/* Payment Method Filters (Tabs) */}
-          <div className="flex bg-[#f2f4f6] p-1 rounded-xl w-full sm:w-auto">
+          <div className="flex bg-[#f8fafc] p-1 rounded-xl w-full sm:w-auto border border-slate-200 shadow-sm gap-0.5 sm:gap-1">
             <button
               onClick={() => setPaymentMethodFilter('')}
-              className={`flex-1 sm:flex-initial px-4 py-1.5 text-[13px] font-semibold rounded-lg transition-all ${paymentMethodFilter === '' ? 'bg-white text-[#1a4d2e] shadow-sm' : 'text-[#76777d] hover:text-[#191c1e]'}`}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-0.5 sm:gap-1.5 px-2 py-1 sm:px-4 sm:py-1.5 text-[10px] sm:text-[13px] font-semibold rounded-lg transition-all duration-200 ${
+                paymentMethodFilter === ''
+                  ? 'bg-[#eaf7ef] text-[#1a4d2e] border border-[#2db465]/35 shadow-sm'
+                  : 'text-[#1a4d2e]/70 hover:text-[#1a4d2e] hover:bg-[#eaf7ef]/30 border border-transparent'
+              }`}
             >
+              <Layers className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 ${paymentMethodFilter === '' ? 'text-emerald-700' : 'text-emerald-600/50'}`} />
               All
             </button>
             <button
               onClick={() => setPaymentMethodFilter('cash_on_delivery')}
-              className={`flex-1 sm:flex-initial px-4 py-1.5 text-[13px] font-semibold rounded-lg transition-all ${paymentMethodFilter === 'cash_on_delivery' ? 'bg-white text-[#1a4d2e] shadow-sm' : 'text-[#76777d] hover:text-[#191c1e]'}`}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-0.5 sm:gap-1.5 px-2 py-1 sm:px-4 sm:py-1.5 text-[10px] sm:text-[13px] font-semibold rounded-lg transition-all duration-200 ${
+                paymentMethodFilter === 'cash_on_delivery'
+                  ? 'bg-[#eaf7ef] text-[#1a4d2e] border border-[#2db465]/35 shadow-sm'
+                  : 'text-[#1a4d2e]/70 hover:text-[#1a4d2e] hover:bg-[#eaf7ef]/30 border border-transparent'
+              }`}
             >
+              <Banknote className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 ${paymentMethodFilter === 'cash_on_delivery' ? 'text-emerald-700' : 'text-emerald-600/50'}`} />
               Cash on Delivery
             </button>
             <button
               onClick={() => setPaymentMethodFilter('card_on_delivery')}
-              className={`flex-1 sm:flex-initial px-4 py-1.5 text-[13px] font-semibold rounded-lg transition-all ${paymentMethodFilter === 'card_on_delivery' ? 'bg-white text-[#1a4d2e] shadow-sm' : 'text-[#76777d] hover:text-[#191c1e]'}`}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-0.5 sm:gap-1.5 px-2 py-1 sm:px-4 sm:py-1.5 text-[10px] sm:text-[13px] font-semibold rounded-lg transition-all duration-200 ${
+                paymentMethodFilter === 'card_on_delivery'
+                  ? 'bg-[#eaf7ef] text-[#1a4d2e] border border-[#2db465]/35 shadow-sm'
+                  : 'text-[#1a4d2e]/70 hover:text-[#1a4d2e] hover:bg-[#eaf7ef]/30 border border-transparent'
+              }`}
             >
+              <CreditCard className={`w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 ${paymentMethodFilter === 'card_on_delivery' ? 'text-emerald-700' : 'text-emerald-600/50'}`} />
               Card on Delivery
             </button>
           </div>
